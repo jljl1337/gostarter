@@ -12,13 +12,13 @@ const (
 	ErrTypeConflict
 	ErrTypeGone
 	ErrTypePreconditionFailed
-	ErrTypeUnprocessableContent
+	ErrTypeUnprocessable
 	ErrTypeLocked
 	ErrTypeFailedDependency
 	ErrTypePreconditionRequired
 	ErrTypeTooManyRequests
 	ErrTypeUnavailableForLegalReasons
-	ErrTypeInternalServerError
+	ErrTypeInternal
 	ErrTypeBadGateway
 	ErrTypeServiceUnavailable
 	ErrTypeGatewayTimeout
