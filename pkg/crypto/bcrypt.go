@@ -5,11 +5,7 @@ import (
 )
 
 type BcryptHasher struct {
-	cost int
-}
-
-func NewBcryptHasher(cost int) *BcryptHasher {
-	return &BcryptHasher{cost: cost}
+	Cost int
 }
 
 func (h *BcryptHasher) Name() string {
@@ -17,7 +13,7 @@ func (h *BcryptHasher) Name() string {
 }
 
 func (h *BcryptHasher) Hash(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), h.cost)
+	bytes, err := bcrypt.GenerateFromPassword([]byte(password), h.Cost)
 	return string(bytes), err
 }
 
@@ -40,5 +36,5 @@ func (h *BcryptHasher) CompareParameters(hash string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return cost == h.cost, nil
+	return cost == h.Cost, nil
 }

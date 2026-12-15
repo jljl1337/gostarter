@@ -16,6 +16,10 @@ func NewHashingManager(hasherList ...Hasher) (*HashingManager, error) {
 
 	hasherMap := make(map[string]Hasher)
 	for _, hasher := range hasherList {
+		if _, ok := hasherMap[hasher.Name()]; ok {
+			return nil, fmt.Errorf("duplicated hasher name")
+		}
+
 		hasherMap[hasher.Name()] = hasher
 	}
 
@@ -27,11 +31,13 @@ func NewHashingManager(hasherList ...Hasher) (*HashingManager, error) {
 	}, nil
 }
 
-func (m *HashingManager) AddHasher(hasherList ...Hasher) {
-	m.defaultHasher = hasherList[0]
-	for _, hasher := range hasherList {
-		m.hasherMap[hasher.Name()] = hasher
+func (m *HashingManager) SetDefaultHasher(name string) error {
+	if _, ok := m.hasherMap[name]; !ok {
+		return fmt.Errorf("hasher not found: %s", name)
 	}
+
+	m.defaultHasher = m.hasherMap[name]
+	return nil
 }
 
 func (m *HashingManager) HashPassword(password string) (string, error) {

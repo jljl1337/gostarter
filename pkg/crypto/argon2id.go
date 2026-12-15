@@ -11,11 +11,11 @@ import (
 )
 
 type Argon2idHasher struct {
-	memory      uint32
-	iterations  uint32
-	parallelism uint8
-	saltLength  uint32
-	keyLength   uint32
+	Memory      uint32
+	Iterations  uint32
+	Parallelism uint8
+	SaltLength  uint32
+	KeyLength   uint32
 }
 
 func (h *Argon2idHasher) Name() string {
@@ -24,13 +24,13 @@ func (h *Argon2idHasher) Name() string {
 
 func (h *Argon2idHasher) Hash(password string) (string, error) {
 	// Generate a cryptographically secure random salt
-	salt := make([]byte, h.saltLength)
+	salt := make([]byte, h.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
 
 	// Passwords should be passed to argon2.IDKey as raw bytes
-	hash := argon2.IDKey([]byte(password), salt, h.iterations, h.memory, h.parallelism, h.keyLength)
+	hash := argon2.IDKey([]byte(password), salt, h.Iterations, h.Memory, h.Parallelism, h.KeyLength)
 
 	// Base64 encode the salt and hash without padding for standard PHC format
 	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
@@ -38,7 +38,7 @@ func (h *Argon2idHasher) Hash(password string) (string, error) {
 
 	// Return full formatted string including parameters
 	encoded := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
-		argon2.Version, h.memory, h.iterations, h.parallelism, b64Salt, b64Hash)
+		argon2.Version, h.Memory, h.Iterations, h.Parallelism, b64Salt, b64Hash)
 
 	return encoded, nil
 }
@@ -88,9 +88,9 @@ func (h *Argon2idHasher) CompareParameters(hash string) (bool, error) {
 
 	// Compare the parameters with the current hasher's parameters
 	if version != argon2.Version ||
-		memory != h.memory ||
-		iterations != h.iterations ||
-		parallelism != h.parallelism {
+		memory != h.Memory ||
+		iterations != h.Iterations ||
+		parallelism != h.Parallelism {
 		return false, nil
 	}
 
