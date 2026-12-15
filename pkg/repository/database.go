@@ -21,12 +21,12 @@ type Database struct {
 	VarSyntax VarSyntax
 }
 
-func (d *Database) Ping() error {
+func (d *Database) PingContext(ctx context.Context) error {
 	if d.DB == nil {
 		return fmt.Errorf("database connection is nil")
 	}
 
-	return d.DB.Ping()
+	return d.DB.PingContext(ctx)
 }
 
 func (d *Database) Close(ctx context.Context) error {

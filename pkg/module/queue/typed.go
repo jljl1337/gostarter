@@ -20,8 +20,8 @@ func (l Lane[T]) Enqueue(ctx context.Context, v T) error {
 	return l.q.Enqueue(ctx, l.name, string(b))
 }
 
-func (l Lane[T]) Subscribe(h func(ctx context.Context, v T) error, opts ...LaneOption) {
-	l.q.Subscribe(l.name, func(ctx context.Context, payload string) error {
+func (l Lane[T]) Subscribe(h func(ctx context.Context, v T) error, opts ...LaneOption) error {
+	return l.q.Subscribe(l.name, func(ctx context.Context, payload string) error {
 		var v T
 		if err := json.Unmarshal([]byte(payload), &v); err != nil {
 			return err

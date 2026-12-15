@@ -10,8 +10,8 @@ func (c *Controller) Name() string {
 	return "migration"
 }
 
-func (c *Controller) Start() error {
-	return c.service.migrateAll(context.Background())
+func (c *Controller) Start(ctx context.Context) error {
+	return c.service.migrateAll(ctx)
 }
 
 func (c *Controller) Stop(ctx context.Context) error {

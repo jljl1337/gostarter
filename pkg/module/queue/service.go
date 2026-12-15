@@ -41,6 +41,7 @@ func NewService(db *repository.Database) *Service {
 	return &Service{
 		db:            db,
 		newRepository: newDefaultRepository,
+		newID:         generator.NewULID,
 		lanes:         make(map[string]*laneState),
 	}
 }
@@ -124,17 +125,16 @@ func (s *Service) Enqueue(ctx context.Context, lane, payload string) error {
 
 // start starts workers for every lane that has leftover pending/running tasks.
 // It only reads the lane names, tasks are fetched by the workers themselves.
-func (s *Service) start() error {
+func (s *Service) start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return nil
 	}
-	s.ctx, s.cancel = context.WithCancel(context.Background())
-	s.running = true
-	ctx := s.ctx
 	s.mu.Unlock()
 
+	// Do the fallible storage work first, using the startup context, so a
+	// failed or interrupted Start leaves the service untouched.
 	repo, err := s.newRepository(s.db)
 	if err != nil {
 		return fmt.Errorf("failed to create repository: %w", err)
@@ -142,8 +142,7 @@ func (s *Service) start() error {
 
 	now := generator.NowISO8601()
 
-	err = repo.SetTaskStatusByStatus(ctx, taskStatusRunning, taskStatusPending, now)
-	if err != nil {
+	if err := repo.SetTaskStatusByStatus(ctx, taskStatusRunning, taskStatusPending, now); err != nil {
 		return fmt.Errorf("failed to reset running tasks to pending: %w", err)
 	}
 
@@ -154,9 +153,25 @@ func (s *Service) start() error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if s.running { // another Start won the race
+		return nil
+	}
+
+	// The worker context is deliberately independent of the startup ctx.
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.running = true
+
 	for _, name := range names {
-		l := s.laneLocked(name)
-		l.hasWork = true
+		s.laneLocked(name).hasWork = true
+	}
+
+	// Start workers for every lane with work, including lanes that were
+	// marked by an Enqueue call made before Start.
+	for name, l := range s.lanes {
+		if !l.hasWork {
+			continue
+		}
 		if l.handler == nil {
 			log.Warnf("Lane %s has pending tasks but no handler, skipping worker start", name)
 			continue

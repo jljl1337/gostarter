@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jljl1337/gostarter/pkg/log"
 	"github.com/jljl1337/gostarter/pkg/repository"
 )
 
@@ -72,6 +73,8 @@ func (s *Service) newSQLiteDB(module string) (*repository.Database, error) {
 		return nil, fmt.Errorf("failed to create SQLite database: %w", err)
 	}
 
+	log.Debugf("Created SQLite database for module %s", module)
+
 	return db, nil
 }
 
@@ -90,12 +93,14 @@ func (s *Service) newPostgreSQLDB(module string) (*repository.Database, error) {
 		return nil, fmt.Errorf("failed to create PostgreSQL database: %w", err)
 	}
 
+	log.Debugf("Created PostgreSQL database for module %s", module)
+
 	return db, nil
 }
 
-func (s *Service) pingAll() error {
+func (s *Service) pingAll(ctx context.Context) error {
 	for _, db := range s.dbMap {
-		if err := db.Ping(); err != nil {
+		if err := db.PingContext(ctx); err != nil {
 			return fmt.Errorf("failed to start database service: %w", err)
 		}
 	}
