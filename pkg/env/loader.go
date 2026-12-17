@@ -27,6 +27,8 @@ type EnvLoader struct {
 
 // ReadOptionalEnvFiles calls [ReadEnvFiles] but ignores the error if the file
 // doesn't exist.
+//
+// TODO: move out of the struct
 func (e *EnvLoader) ReadOptionalEnvFiles(files ...string) error {
 	// It's okay if the .env file doesn't exist, we can still proceed
 	if err := e.ReadEnvFiles(files...); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -37,6 +39,9 @@ func (e *EnvLoader) ReadOptionalEnvFiles(files ...string) error {
 }
 
 // ReadEnvFiles reads environment variables from the specified .env files.
+// It returns [os.ErrNotExist] if any file does not exist
+//
+// TODO: move out of the struct
 func (e *EnvLoader) ReadEnvFiles(files ...string) error {
 	return godotenv.Load(files...)
 }
