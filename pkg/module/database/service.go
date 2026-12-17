@@ -21,10 +21,10 @@ type SQLiteConfig struct {
 }
 
 type PostgreSQLConfig struct {
-	Username     string
-	Password     string
 	Host         string
 	Port         int
+	Username     string
+	Password     string
 	DatabaseName string
 }
 
@@ -67,18 +67,20 @@ func (s *Service) NewModuleDB(module string) (*repository.Database, error) {
 }
 
 func (s *Service) newSQLiteDB(module string) (*repository.Database, error) {
+	log.Debugf("Creating SQLite database for module %s", module)
+
 	path := fmt.Sprintf("%s/%s.db", s.sqliteConfig.Dir, module)
 	db, err := repository.NewSQLiteDB(path, s.sqliteConfig.BusyTimeoutMs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create SQLite database: %w", err)
 	}
 
-	log.Debugf("Created SQLite database for module %s", module)
-
 	return db, nil
 }
 
 func (s *Service) newPostgreSQLDB(module string) (*repository.Database, error) {
+	log.Debugf("Creating PostgreSQL database for module %s", module)
+
 	connStr := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?search_path=%s",
 		s.postgresqlConfig.Username,
 		s.postgresqlConfig.Password,
@@ -93,7 +95,12 @@ func (s *Service) newPostgreSQLDB(module string) (*repository.Database, error) {
 		return nil, fmt.Errorf("failed to create PostgreSQL database: %w", err)
 	}
 
-	log.Debugf("Created PostgreSQL database for module %s", module)
+	statement := fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s", module)
+
+	_, err = db.DB.ExecContext(context.Background(), statement)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create schema for module %s: %w", module, err)
+	}
 
 	return db, nil
 }

@@ -102,7 +102,7 @@ func (s *Service) loadMigrations(migrationFS fs.FS, now string) ([]Migration, er
 
 		// Skip directories
 		if dirEntry.IsDir() {
-			log.Warnf("Skipping directory in migrations: %s", dirEntry.Name())
+			log.Debugf("Skipping directory in migrations: %s", dirEntry.Name())
 			return nil
 		}
 
