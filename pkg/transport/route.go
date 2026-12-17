@@ -2,6 +2,11 @@ package transport
 
 import "net/http"
 
-type RouteHandler interface {
-	RegisterRoutes(*http.ServeMux)
+type Router interface {
+	Route() []Route
+}
+
+type Route struct {
+	Pattern string
+	Handler http.Handler
 }
