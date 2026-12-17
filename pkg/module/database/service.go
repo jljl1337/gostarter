@@ -67,7 +67,7 @@ func (s *Service) NewModuleDB(module string) (*repository.Database, error) {
 }
 
 func (s *Service) newSQLiteDB(module string) (*repository.Database, error) {
-	log.Debugf("Creating SQLite database for module %s", module)
+	log.Debugf("Connecting to SQLite database for module %s", module)
 
 	path := fmt.Sprintf("%s/%s.db", s.sqliteConfig.Dir, module)
 	db, err := repository.NewSQLiteDB(path, s.sqliteConfig.BusyTimeoutMs)
@@ -79,7 +79,7 @@ func (s *Service) newSQLiteDB(module string) (*repository.Database, error) {
 }
 
 func (s *Service) newPostgreSQLDB(module string) (*repository.Database, error) {
-	log.Debugf("Creating PostgreSQL database for module %s", module)
+	log.Debugf("Connecting to PostgreSQL database for module %s", module)
 
 	connStr := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?search_path=%s",
 		s.postgresqlConfig.Username,
