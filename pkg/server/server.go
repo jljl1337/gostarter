@@ -66,8 +66,16 @@ type Server struct {
 // NewServer creates a server that starts lifecycles in the given order and
 // stops them in reverse order.
 func NewServer(lifecycleList []Lifecycle, optionList ...Option) (*Server, error) {
+	if lifecycleList == nil {
+		return nil, fmt.Errorf("lifecycle list cannot be nil")
+	}
+
+	if len(lifecycleList) == 0 {
+		return nil, fmt.Errorf("lifecycle list cannot be empty")
+	}
+
 	s := &Server{
-		lifecycleList:           append([]Lifecycle(nil), lifecycleList...),
+		lifecycleList:           lifecycleList,
 		gracefulShutdownTimeout: DefaultGracefulShutdownTimeout,
 	}
 
