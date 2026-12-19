@@ -9,7 +9,7 @@ import (
 )
 
 type AuthController interface {
-	VerifyAuthenticatedFunc(next http.HandlerFunc) http.HandlerFunc
+	AuthenticateFunc(next http.HandlerFunc) http.HandlerFunc
 	GetAccountIDFromContext(ctx context.Context) string
 }
 
@@ -27,12 +27,12 @@ func NewController(service *Service, authController AuthController) *Controller 
 
 func (c *Controller) Route() []transport.Route {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /notes", c.authController.VerifyAuthenticatedFunc(c.createNote))
-	mux.HandleFunc("GET /notes", c.authController.VerifyAuthenticatedFunc(c.getNotesOfAccount))
+	mux.HandleFunc("POST /notes", c.authController.AuthenticateFunc(c.createNote))
+	mux.HandleFunc("GET /notes", c.authController.AuthenticateFunc(c.getNotesOfAccount))
 
 	slashMux := http.NewServeMux()
-	slashMux.HandleFunc("PUT /notes/{id}", c.authController.VerifyAuthenticatedFunc(c.updateNoteByID))
-	slashMux.HandleFunc("DELETE /notes/{id}", c.authController.VerifyAuthenticatedFunc(c.deleteNoteByID))
+	slashMux.HandleFunc("PUT /notes/{id}", c.authController.AuthenticateFunc(c.updateNoteByID))
+	slashMux.HandleFunc("DELETE /notes/{id}", c.authController.AuthenticateFunc(c.deleteNoteByID))
 
 	return []transport.Route{
 		{Pattern: "/notes", Handler: mux},

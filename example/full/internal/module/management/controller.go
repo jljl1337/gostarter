@@ -10,7 +10,7 @@ import (
 )
 
 type AuthController interface {
-	VerifyAuthenticatedFunc(next http.HandlerFunc) http.HandlerFunc
+	AuthorizeRoleByPathFunc(next http.HandlerFunc) http.HandlerFunc
 	GetAccountFromContext(ctx context.Context) *auth.Account
 }
 
@@ -28,9 +28,9 @@ func NewController(service *Service, authController AuthController) *Controller 
 
 func (c *Controller) Route() []transport.Route {
 	return []transport.Route{
-		{Pattern: "GET /moderator/accounts", Handler: http.HandlerFunc(c.authController.VerifyAuthenticatedFunc(c.getAccounts))},
-		{Pattern: "PATCH /owner/accounts/{id}/role", Handler: http.HandlerFunc(c.authController.VerifyAuthenticatedFunc(c.updateAccountRoleByID))},
-		{Pattern: "DELETE /moderator/accounts/{id}", Handler: http.HandlerFunc(c.authController.VerifyAuthenticatedFunc(c.deleteAccountByID))},
+		{Pattern: "GET /moderator/accounts", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.getAccounts))},
+		{Pattern: "PATCH /owner/accounts/{id}/role", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.updateAccountRoleByID))},
+		{Pattern: "DELETE /moderator/accounts/{id}", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.deleteAccountByID))},
 	}
 }
 

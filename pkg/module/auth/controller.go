@@ -66,15 +66,15 @@ func (c *Controller) Route() []transport.Route {
 	authMux.HandleFunc("POST /auth/sign-up", c.signUp)
 	authMux.HandleFunc("POST /auth/pre-session", c.preSession)
 	authMux.HandleFunc("POST /auth/sign-in", c.signIn)
-	authMux.HandleFunc("POST /auth/sign-out", c.VerifyAuthenticatedFunc(c.signOut))
-	authMux.HandleFunc("POST /auth/sign-out-all", c.VerifyAuthenticatedFunc(c.signOutAll))
+	authMux.HandleFunc("POST /auth/sign-out", c.AuthenticateFunc(c.signOut))
+	authMux.HandleFunc("POST /auth/sign-out-all", c.AuthenticateFunc(c.signOutAll))
 	authMux.HandleFunc("GET /auth/csrf-token", c.csrfToken)
 
 	accountMux := http.NewServeMux()
-	accountMux.HandleFunc("GET /accounts/me", c.VerifyAuthenticatedFunc(c.getCurrentAccount))
-	accountMux.HandleFunc("PATCH /accounts/me/username", c.VerifyAuthenticatedFunc(c.updateUsername))
-	accountMux.HandleFunc("PATCH /accounts/me/password", c.VerifyAuthenticatedFunc(c.updatePassword))
-	accountMux.HandleFunc("DELETE /accounts/me", c.VerifyAuthenticatedFunc(c.deleteCurrentAccount))
+	accountMux.HandleFunc("GET /accounts/me", c.AuthenticateFunc(c.getCurrentAccount))
+	accountMux.HandleFunc("PATCH /accounts/me/username", c.AuthenticateFunc(c.updateUsername))
+	accountMux.HandleFunc("PATCH /accounts/me/password", c.AuthenticateFunc(c.updatePassword))
+	accountMux.HandleFunc("DELETE /accounts/me", c.AuthenticateFunc(c.deleteCurrentAccount))
 
 	return []transport.Route{
 		{Pattern: "/auth/", Handler: authMux},
@@ -82,12 +82,56 @@ func (c *Controller) Route() []transport.Route {
 	}
 }
 
-func (c *Controller) VerifyAuthenticated(next http.Handler) http.Handler {
-	return c.VerifyAuthenticatedFunc(next.ServeHTTP)
+func (c *Controller) AuthorizeRoleByPath(next http.Handler) http.Handler {
+	return c.AuthorizeRoleByPathFunc(next.ServeHTTP)
 }
 
-func (c *Controller) VerifyAuthenticatedFunc(next http.HandlerFunc) http.HandlerFunc {
-	checks := func(w http.ResponseWriter, r *http.Request) {
+func (c *Controller) AuthorizeRoleByPathFunc(next http.HandlerFunc) http.HandlerFunc {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		segments := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+
+		segment := ""
+
+		if len(segments) > 0 {
+			segment = segments[0]
+		}
+
+		c.AuthorizeRoleFunc(next.ServeHTTP, segment)(w, r)
+	})
+}
+
+func (c *Controller) AuthorizeRole(next http.Handler, role string) http.Handler {
+	return c.AuthorizeRoleFunc(next.ServeHTTP, role)
+}
+
+func (c *Controller) AuthorizeRoleFunc(next http.HandlerFunc, role string) http.HandlerFunc {
+	// If the role is not valid or if the service does not have multiple roles,
+	// just authenticate the user without checking the role
+	if !c.service.HasRole(role) || !c.service.HasMultipleRoles() {
+		return c.AuthenticateFunc(next)
+	}
+
+	check := func(w http.ResponseWriter, r *http.Request) {
+		accountRole := c.GetRoleFromContext(r.Context())
+
+		difference, err := c.service.CompareRoles(accountRole, role)
+		if err != nil || difference < 0 {
+			transport.WriteMessagef(w, http.StatusForbidden, "Forbidden")
+			return
+		}
+
+		next(w, r)
+	}
+
+	return c.AuthenticateFunc(check)
+}
+
+func (c *Controller) Authenticate(next http.Handler) http.Handler {
+	return c.AuthenticateFunc(next.ServeHTTP)
+}
+
+func (c *Controller) AuthenticateFunc(next http.HandlerFunc) http.HandlerFunc {
+	check := func(w http.ResponseWriter, r *http.Request) {
 		account := c.GetAccountFromContext(r.Context())
 
 		if account == nil {
@@ -95,46 +139,17 @@ func (c *Controller) VerifyAuthenticatedFunc(next http.HandlerFunc) http.Handler
 			return
 		}
 
-		if c.service.HasMultipleRoles() {
-			authorized := c.authorizeSubpath(account.Role, r.URL.Path)
-			if !authorized {
-				transport.WriteMessagef(w, http.StatusForbidden, "Forbidden")
-				return
-			}
-		}
-
 		next(w, r)
 	}
 
-	return c.VerifyFunc(checks)
+	return c.VerifySessionFunc(check)
 }
 
-func (c *Controller) authorizeSubpath(accountRole, path string) bool {
-	segments := strings.Split(strings.Trim(path, "/"), "/")
-	// Allow if there are no segments
-	if len(segments) == 0 {
-		return true
-	}
-
-	firstSegment := segments[0]
-	compare, err := c.service.CompareRoles(accountRole, firstSegment)
-	if err != nil {
-		// Only error if the first segment is not a role, so allow access
-		return true
-	}
-
-	if compare < 0 {
-		return false
-	}
-
-	return true
+func (c *Controller) VerifySession(next http.Handler) http.Handler {
+	return c.VerifySessionFunc(next.ServeHTTP)
 }
 
-func (c *Controller) Verify(next http.Handler) http.Handler {
-	return c.VerifyFunc(next.ServeHTTP)
-}
-
-func (c *Controller) VerifyFunc(next http.HandlerFunc) http.HandlerFunc {
+func (c *Controller) VerifySessionFunc(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(c.sessionCookieName)
 		if err != nil {
