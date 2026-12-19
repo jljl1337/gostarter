@@ -90,11 +90,12 @@ func (c *Controller) AuthorizeRoleByPathFunc(next http.HandlerFunc) http.Handler
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		segments := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 
-		segment := ""
-
-		if len(segments) > 0 {
-			segment = segments[0]
+		if len(segments) == 0 {
+			c.AuthenticateFunc(next)(w, r)
+			return
 		}
+
+		segment := segments[0]
 
 		c.AuthorizeRoleFunc(next.ServeHTTP, segment)(w, r)
 	})
@@ -105,9 +106,9 @@ func (c *Controller) AuthorizeRole(next http.Handler, role string) http.Handler 
 }
 
 func (c *Controller) AuthorizeRoleFunc(next http.HandlerFunc, role string) http.HandlerFunc {
-	// If the role is not valid or if the service does not have multiple roles,
+	// If if the service does not have multiple roles or the role is not valid,
 	// just authenticate the user without checking the role
-	if !c.service.HasRole(role) || !c.service.HasMultipleRoles() {
+	if !c.service.HasMultipleRoles() || !c.service.HasRole(role) {
 		return c.AuthenticateFunc(next)
 	}
 
