@@ -24,7 +24,3 @@ func (c *Controller) Start(ctx context.Context) error {
 func (c *Controller) Stop(ctx context.Context) error {
 	return c.service.stop(ctx)
 }
-
-func (c *Controller) AddJob(task func(context.Context), optionList ...JobOption) error {
-	return c.service.AddJob(task, optionList...)
-}
