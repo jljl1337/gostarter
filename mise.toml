@@ -50,7 +50,7 @@ run = [
 [tasks.build_full]
 description = "Build the full example binary"
 run = [
-  "go build -o full.out ./examples/full/cmd/main.go",
+  "go build -o full.out ./example/full/cmd/main.go",
 ]
 
 [tasks.run_full]
