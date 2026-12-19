@@ -63,6 +63,9 @@ type Repository interface {
 	// CreateAccount persists a new account.
 	CreateAccount(ctx context.Context, account account) error
 
+	// GetAllAccount retrieves all accounts.
+	GetAllAccount(ctx context.Context) ([]account, error)
+
 	// GetAccountCountByRole retrieves the count of accounts by role.
 	GetAccountCountByRole(ctx context.Context, role string) (int, error)
 
@@ -145,6 +148,23 @@ func (r *defaultRepository) CreateAccount(ctx context.Context, account account) 
 	`
 
 	return r.queryer.NamedExecOneRowContext(ctx, statement, account)
+}
+
+func (r *defaultRepository) GetAllAccount(ctx context.Context) ([]account, error) {
+	const statement = `
+		SELECT
+			*
+		FROM
+			gs_account
+	`
+
+	var accountList []account
+	err := r.queryer.SelectContext(ctx, &accountList, statement)
+	if err != nil {
+		return nil, err
+	}
+
+	return accountList, nil
 }
 
 func (r *defaultRepository) GetAccountCountByRole(ctx context.Context, role string) (int, error) {

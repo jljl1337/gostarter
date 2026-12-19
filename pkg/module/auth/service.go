@@ -163,6 +163,44 @@ func WithRole(roleList ...string) ServiceOption {
 	}
 }
 
+func (s *Service) GetAllAccount(ctx context.Context) ([]Account, error) {
+	repo, err := s.newRepository(s.db)
+	if err != nil {
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
+	}
+
+	accountList, err := repo.GetAllAccount(ctx)
+	if err != nil {
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get all accounts: %w", err)
+	}
+
+	publicAccountList := make([]Account, len(accountList))
+	for i, account := range accountList {
+		publicAccountList[i] = account.ToPublic()
+	}
+
+	return publicAccountList, nil
+}
+
+func (s *Service) GetAccountByID(ctx context.Context, accountID string) (*Account, error) {
+	repo, err := s.newRepository(s.db)
+	if err != nil {
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
+	}
+
+	account, err := repo.GetAccountByID(ctx, accountID)
+	if err != nil {
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get account by ID: %w", err)
+	}
+
+	if account == nil {
+		return nil, nil
+	}
+
+	publicAccount := account.ToPublic()
+	return &publicAccount, nil
+}
+
 // VerifySession verifies the session token and CSRF token, and returns the
 // associated account and session if valid respectively.
 //
@@ -654,6 +692,48 @@ func (s *Service) updatePassword(ctx context.Context, account account, oldPasswo
 	return nil
 }
 
+func (s *Service) UpdateRole(ctx context.Context, account Account, newRole string) error {
+	if account.Role == newRole {
+		return service.NewErrorf(service.ErrTypeUnprocessable, "new role must be different from the old role")
+	}
+
+	if !s.HasRole(newRole) {
+		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid role: %s", newRole)
+	}
+
+	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
+	if err != nil {
+		return service.NewErrorf(service.ErrTypeInternal, "failed to create repo with transaction: %w", err)
+	}
+	defer rollback()
+
+	err = repo.UpdateAccount(ctx, updateAccountParams{
+		ID:        account.ID,
+		Role:      &newRole,
+		UpdatedAt: generator.NowISO8601(),
+	})
+	if err != nil {
+		return service.NewErrorf(service.ErrTypeInternal, "failed to update role: %w", err)
+	}
+
+	if err := commit(); err != nil {
+		return service.NewErrorf(service.ErrTypeInternal, "failed to commit transaction: %w", err)
+	}
+
+	difference, err := s.CompareRoles(newRole, account.Role)
+	if err != nil {
+		return service.NewErrorf(service.ErrTypeInternal, "failed to compare roles: %w", err)
+	}
+
+	if difference < 0 {
+		if err = s.SignOutAllSession(ctx, account.ID); err != nil {
+			return service.NewErrorf(service.ErrTypeInternal, "failed to sign out all sessions: %w", err)
+		}
+	}
+
+	return nil
+}
+
 func (s *Service) DeleteAccountByID(ctx context.Context, accountID string) error {
 	// Delete user record
 	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
@@ -725,10 +805,13 @@ func (s *Service) HasRole(role string) bool {
 	return exists
 }
 
-// CompareRoles compares the levels of two roles. It returns [1]
-// if role1 is higher than role2, [-1] if role1 is lower than
-// role2, and [0] if they are equal. If any role does not exist, it returns
-// an error.
+// CompareRoles compares the levels of two roles by subtracting the level of
+// [role1] by that of [role2]. It returns the difference in levels, where a
+// positive value indicates that [role1] is higher than [role2], a negative
+// value indicates that [role1] is lower than [role2], and [0] indicates that
+// both roles are equal in level.
+//
+// If any role does not exist, it returns an error.
 func (s *Service) CompareRoles(role1, role2 string) (int, error) {
 	if !s.HasRole(role1) || !s.HasRole(role2) {
 		return 0, fmt.Errorf("one or both roles not found")
