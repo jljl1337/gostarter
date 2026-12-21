@@ -44,16 +44,16 @@ type Account struct {
 	ID        string `json:"id"`
 	Username  string `json:"username"`
 	Role      string `json:"role"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
 }
 
 type Session struct {
 	ID        string  `json:"id"`
-	AccountID *string `json:"account_id"`
-	ExpiresAt string  `json:"expires_at"`
-	CreatedAt string  `json:"created_at"`
-	UpdatedAt string  `json:"updated_at"`
+	AccountID *string `json:"accountID"`
+	ExpiresAt string  `json:"expiresAt"`
+	CreatedAt string  `json:"createdAt"`
+	UpdatedAt string  `json:"updatedAt"`
 }
 
 type Service struct {
@@ -292,12 +292,12 @@ func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken str
 func (s *Service) SignUp(ctx context.Context, username, password string) error {
 	usernameValid := s.usernameRegex.MatchString(username)
 	if !usernameValid {
-		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid username fosat")
+		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid username format")
 	}
 
 	passwordValid := s.passwordRegex.MatchString(password)
 	if !passwordValid {
-		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid password fosat")
+		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid password format")
 	}
 
 	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
@@ -585,7 +585,7 @@ func (s *Service) UpdateUsername(ctx context.Context, account Account, newUserna
 	// Validate new username
 	newUsernameValid := s.usernameRegex.MatchString(newUsername)
 	if !newUsernameValid {
-		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid new username fosat")
+		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid new username format")
 	}
 
 	if account.Username == newUsername {
@@ -649,7 +649,7 @@ func (s *Service) UpdatePasswordByID(ctx context.Context, accountID, oldPassword
 func (s *Service) updatePassword(ctx context.Context, account account, oldPassword, newPassword string) error {
 	newPasswordValid := s.passwordRegex.MatchString(newPassword)
 	if !newPasswordValid {
-		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid new password fosat")
+		return service.NewErrorf(service.ErrTypeUnprocessable, "invalid new password format")
 	}
 
 	if oldPassword == newPassword {
