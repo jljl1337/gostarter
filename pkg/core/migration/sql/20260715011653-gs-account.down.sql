@@ -1,1 +1,0 @@
-DROP TABLE IF EXISTS gs_account;
