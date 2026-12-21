@@ -165,16 +165,15 @@ test.describe('Full example API', () => {
     const memberJson = await memberMe.json();
     expect(memberJson.role).toBe('user');
 
-    // A user cannot reach the role gated routes, the server answers as if the
-    // route did not exist
+    // A user cannot reach the role gated routes, the server answers with 403 Forbidden
     const userList = await baseRequest.get(api('/moderator/accounts'), { headers: authOf(moderatorAuth) });
-    expect(userList.status()).toBe(404);
+    expect(userList.status()).toBe(403);
 
     const userPromote = await baseRequest.patch(api(`/owner/accounts/${memberJson.id}/role`), {
       headers: { ...authOf(moderatorAuth), 'Content-Type': 'application/json' },
       data: JSON.stringify({ role: 'moderator' }),
     });
-    expect(userPromote.status()).toBe(404);
+    expect(userPromote.status()).toBe(403);
 
     // An owner can list the accounts of every role
     const ownerList = await baseRequest.get(api('/moderator/accounts'), { headers: authHeaders });
@@ -209,7 +208,7 @@ test.describe('Full example API', () => {
       headers: { ...authOf(moderatorAuth), 'Content-Type': 'application/json' },
       data: JSON.stringify({ role: 'moderator' }),
     });
-    expect(moderatorPromote.status()).toBe(404);
+    expect(moderatorPromote.status()).toBe(403);
 
     // A moderator cannot delete an account of the same or of a higher role
     const moderatorDeleteOwner = await baseRequest.delete(api(`/moderator/accounts/${ownerAccountID}`), {
