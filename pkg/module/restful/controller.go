@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -113,6 +114,11 @@ func WithSocket(path string, perm os.FileMode) ControllerOption {
 	}
 }
 
+func WithRootSite(siteFS fs.FS) ControllerOption {
+	siteRouter := transport.NewSiteRouter("/", siteFS)
+	return WithRootRouter(siteRouter)
+}
+
 func WithRootHandler(handler http.Handler) ControllerOption {
 	return func(s *Controller) error {
 		if handler == nil {
@@ -173,6 +179,18 @@ func WithAPIPath(path string) ControllerOption {
 		s.apiPath = path
 		return nil
 	}
+}
+
+func WithAPIHealthCheckRoute() ControllerOption {
+	return WithAPIRoute(transport.HealthCheckRoute())
+}
+
+func WithAPIJSONRoute(pattern string, statusCode int, body any) ControllerOption {
+	return WithAPIRoute(transport.JSONRoute(pattern, statusCode, body))
+}
+
+func WithAPITextRoute(pattern string, statusCode int, body string) ControllerOption {
+	return WithAPIRoute(transport.TextRoute(pattern, statusCode, body))
 }
 
 func WithAPIHandler(handler http.Handler) ControllerOption {

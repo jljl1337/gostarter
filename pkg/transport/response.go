@@ -119,3 +119,20 @@ func writeJSON(w http.ResponseWriter, statusCode int, data any) {
 		log.Errorf("Failed to write JSON response: %v", err)
 	}
 }
+
+func WriteText(w http.ResponseWriter, statusCode int, text string) {
+	if statusCode == http.StatusInternalServerError {
+		log.Errorf("Internal server error with text: %v", text)
+		text = "Internal server error"
+	}
+
+	writeText(w, statusCode, text)
+}
+
+func writeText(w http.ResponseWriter, statusCode int, text string) {
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(statusCode)
+	if _, err := w.Write([]byte(text)); err != nil {
+		log.Errorf("Failed to write text response: %v", err)
+	}
+}
