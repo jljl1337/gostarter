@@ -8,8 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/mattn/go-sqlite3"
-	_ "github.com/mattn/go-sqlite3"
+	sqlite3driver "github.com/ncruces/go-sqlite3/driver"
 )
 
 func NewSQLiteDB(path string, busyTimeoutMs int) (*Database, error) {
@@ -19,10 +18,10 @@ func NewSQLiteDB(path string, busyTimeoutMs int) (*Database, error) {
 	}
 
 	dsn := "file:" + path
-	dsn = dsn + "?_journal=WAL"
-	dsn = dsn + "&_foreign_keys=true"
+	dsn = dsn + "?_pragma=journal_mode(WAL)"
+	dsn = dsn + "&_pragma=foreign_keys(1)"
 	dsn = dsn + "&_txlock=immediate"
-	dsn = dsn + "&_busy_timeout=" + strconv.Itoa(busyTimeoutMs)
+	dsn = dsn + "&_pragma=busy_timeout(" + strconv.Itoa(busyTimeoutMs) + ")"
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open SQLite database: %w", err)
@@ -40,66 +39,24 @@ func BackupSQLiteDB(ctx context.Context, srcDB *sql.DB, backupPath string) error
 		return fmt.Errorf("failed to create directories for backup SQLite database: %w", err)
 	}
 
-	// Open destination database
-	dstDB, err := sql.Open("sqlite3", backupPath)
-	if err != nil {
-		return fmt.Errorf("failed to open backup database: %w", err)
-	}
-	defer dstDB.Close()
-
-	// Perform backup
-	return backupSQLiteDB(ctx, dstDB, srcDB)
-}
-
-func backupSQLiteDB(ctx context.Context, dstDB, srcDB *sql.DB) error {
-	// Get raw connections
-	destConn, err := dstDB.Conn(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to get destination connection: %w", err)
-	}
-	defer destConn.Close()
-
 	srcConn, err := srcDB.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get source connection: %w", err)
 	}
 	defer srcConn.Close()
 
-	// Perform backup using raw connections
-	return destConn.Raw(func(destConn any) error {
-		return srcConn.Raw(func(srcConn any) error {
-			// Convert to SQLite connections
-			destSQLiteConn, ok := destConn.(*sqlite3.SQLiteConn)
-			if !ok {
-				return fmt.Errorf("can't convert destination connection to SQLiteConn")
-			}
+	// Perform backup using the raw connection
+	return srcConn.Raw(func(driverConn any) error {
+		srcSQLiteConn, ok := driverConn.(sqlite3driver.Conn)
+		if !ok {
+			return fmt.Errorf("can't convert source connection to SQLite conn")
+		}
 
-			srcSQLiteConn, ok := srcConn.(*sqlite3.SQLiteConn)
-			if !ok {
-				return fmt.Errorf("can't convert source connection to SQLiteConn")
-			}
+		// Back up the source database to the destination URI in one step
+		if err := srcSQLiteConn.Raw().Backup("main", "file:"+backupPath); err != nil {
+			return fmt.Errorf("error performing SQLite backup: %w", err)
+		}
 
-			// Initialize backup
-			b, err := destSQLiteConn.Backup("main", srcSQLiteConn, "main")
-			if err != nil {
-				return fmt.Errorf("error initializing SQLite backup: %w", err)
-			}
-
-			// Perform backup in one step (-1 means copy entire database)
-			done, err := b.Step(-1)
-			if err != nil {
-				return fmt.Errorf("error in stepping backup: %w", err)
-			}
-			if !done {
-				return fmt.Errorf("backup not completed in one step")
-			}
-
-			// Finish backup
-			if err := b.Finish(); err != nil {
-				return fmt.Errorf("error finishing backup: %w", err)
-			}
-
-			return nil
-		})
+		return nil
 	})
 }
