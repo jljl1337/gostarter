@@ -3,11 +3,9 @@ package server
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"net/http"
 	"path/filepath"
-
-	"github.com/jljl1337/gostarter/example/full/internal/env"
-	"github.com/jljl1337/gostarter/example/full/internal/module/management"
-	"github.com/jljl1337/gostarter/example/full/internal/module/note"
 
 	"github.com/jljl1337/gostarter/pkg/log"
 	"github.com/jljl1337/gostarter/pkg/module/auth"
@@ -18,6 +16,11 @@ import (
 	"github.com/jljl1337/gostarter/pkg/module/restful"
 	"github.com/jljl1337/gostarter/pkg/server"
 	"github.com/jljl1337/gostarter/pkg/transport"
+
+	"github.com/jljl1337/gostarter/example/full/internal/env"
+	"github.com/jljl1337/gostarter/example/full/internal/module/management"
+	"github.com/jljl1337/gostarter/example/full/internal/module/note"
+	"github.com/jljl1337/gostarter/example/full/internal/web"
 )
 
 const (
@@ -171,8 +174,19 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	// Restful
 
+	siteFS, err := fs.Sub(web.SiteParentFS, "site")
+	if err != nil {
+		return nil, fmt.Errorf("failed to get site directory: %w", err)
+	}
+
 	restfulController, err := restful.NewController(
 		restful.WithPort(env.Variables.Port),
+		restful.WithRootSite(siteFS),
+		restful.WithAPIHealthCheckRoute(),
+		restful.WithAPIJSONRoute("/meta", http.StatusOK, map[string]string{
+			"version":    env.Version,
+			"commit_sha": env.CommitSHA,
+		}),
 		restful.WithAPIRouter(
 			routerList...,
 		),

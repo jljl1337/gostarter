@@ -18,6 +18,12 @@ const (
 	DatabaseEnginePostgreSQL = "postgresql"
 )
 
+// Variables set at build time
+var (
+	Version   = "dev"
+	CommitSHA = "unknown"
+)
+
 var Variables Config
 
 type Config struct {
