@@ -22,12 +22,12 @@ func NewService() (*Service, error) {
 	}, nil
 }
 
-func (s *Service) AddJob(task func(context.Context), optionList ...JobOption) error {
+func (s *Service) AddJob(task func(context.Context), options ...JobOption) error {
 	job := &Job{
 		task: task,
 	}
 
-	for _, option := range optionList {
+	for _, option := range options {
 		if err := option(job); err != nil {
 			return fmt.Errorf("failed to apply job option: %w", err)
 		}

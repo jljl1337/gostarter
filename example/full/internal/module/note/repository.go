@@ -35,9 +35,9 @@ type NewRepositoryTx func(context.Context, *repository.Database, *sql.TxOptions)
 type Repository interface {
 	CreateNote(ctx context.Context, note note) error
 
-	GetNoteByID(ctx context.Context, id string) (*note, error)
+	FindNoteByID(ctx context.Context, id string) (*note, error)
 
-	GetNoteByAccountID(ctx context.Context, accountID string) ([]note, error)
+	FindNotesByAccountID(ctx context.Context, accountID string) ([]note, error)
 
 	UpdateNoteByID(ctx context.Context, arg updateNoteParams) error
 
@@ -95,7 +95,7 @@ func (r *defaultRepository) CreateNote(ctx context.Context, note note) error {
 	return r.queryer.NamedExecOneRowContext(ctx, statement, note)
 }
 
-func (r *defaultRepository) GetNoteByID(ctx context.Context, id string) (*note, error) {
+func (r *defaultRepository) FindNoteByID(ctx context.Context, id string) (*note, error) {
 	const statement = `
 		SELECT
 			*
@@ -109,20 +109,20 @@ func (r *defaultRepository) GetNoteByID(ctx context.Context, id string) (*note, 
 		ID string `db:"id"`
 	}
 
-	var noteList []note
-	err := r.queryer.NamedSelectContext(ctx, &noteList, statement, params{ID: id})
+	var notes []note
+	err := r.queryer.NamedSelectContext(ctx, &notes, statement, params{ID: id})
 	if err != nil {
 		return nil, err
 	}
 
-	if len(noteList) == 0 {
+	if len(notes) == 0 {
 		return nil, nil
 	}
 
-	return &noteList[0], nil
+	return &notes[0], nil
 }
 
-func (r *defaultRepository) GetNoteByAccountID(ctx context.Context, accountID string) ([]note, error) {
+func (r *defaultRepository) FindNotesByAccountID(ctx context.Context, accountID string) ([]note, error) {
 	const statement = `
 		SELECT
 			*
@@ -140,13 +140,13 @@ func (r *defaultRepository) GetNoteByAccountID(ctx context.Context, accountID st
 		AccountID string `db:"account_id"`
 	}
 
-	var noteList []note
-	err := r.queryer.NamedSelectContext(ctx, &noteList, statement, params{AccountID: accountID})
+	var notes []note
+	err := r.queryer.NamedSelectContext(ctx, &notes, statement, params{AccountID: accountID})
 	if err != nil {
 		return nil, err
 	}
 
-	return noteList, nil
+	return notes, nil
 }
 
 func (r *defaultRepository) UpdateNoteByID(ctx context.Context, arg updateNoteParams) error {

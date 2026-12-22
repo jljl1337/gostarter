@@ -31,8 +31,8 @@ type Repository interface {
 	// SetTaskStatusByStatus updates the status of tasks from one to another.
 	SetTaskStatusByStatus(ctx context.Context, fromStatus, toStatus, updatedAt string) error
 
-	// GetLanesByStatus returns the distinct lanes for the given status.
-	GetLanesByStatus(ctx context.Context, status string) ([]string, error)
+	// FindLanesByStatus returns the distinct lanes for the given status.
+	FindLanesByStatus(ctx context.Context, status string) ([]string, error)
 
 	// NextTask returns the task for the given lane and status.
 	NextTask(ctx context.Context, lane, status string) (*Task, error)
@@ -143,7 +143,7 @@ func (r *defaultRepository) SetTaskStatusByStatus(ctx context.Context, fromStatu
 	return err
 }
 
-func (r *defaultRepository) GetLanesByStatus(ctx context.Context, status string) ([]string, error) {
+func (r *defaultRepository) FindLanesByStatus(ctx context.Context, status string) ([]string, error) {
 	const statement = `
 		SELECT
 			DISTINCT lane

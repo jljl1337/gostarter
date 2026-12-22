@@ -146,9 +146,9 @@ func (s *Service) start(ctx context.Context) error {
 		return fmt.Errorf("failed to reset running tasks to pending: %w", err)
 	}
 
-	names, err := repo.GetLanesByStatus(ctx, taskStatusPending)
+	names, err := repo.FindLanesByStatus(ctx, taskStatusPending)
 	if err != nil {
-		return fmt.Errorf("failed to get lanes with pending tasks: %w", err)
+		return fmt.Errorf("failed to find lanes with pending tasks: %w", err)
 	}
 
 	s.mu.Lock()

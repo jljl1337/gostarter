@@ -63,17 +63,17 @@ type Repository interface {
 	// CreateAccount persists a new account.
 	CreateAccount(ctx context.Context, account account) error
 
-	// GetAllAccount retrieves all accounts.
-	GetAllAccount(ctx context.Context) ([]account, error)
+	// FindAllAccounts retrieves all accounts.
+	FindAllAccounts(ctx context.Context) ([]account, error)
 
-	// GetAccountCountByRole retrieves the count of accounts by role.
-	GetAccountCountByRole(ctx context.Context, role string) (int, error)
+	// FindAccountCountByRole retrieves the count of accounts by role.
+	FindAccountCountByRole(ctx context.Context, role string) (int, error)
 
-	// GetAccountByID retrieves an account by its ID.
-	GetAccountByID(ctx context.Context, id string) (*account, error)
+	// FindAccountByID retrieves an account by its ID.
+	FindAccountByID(ctx context.Context, id string) (*account, error)
 
-	// GetAccountByUsername retrieves an account by its username.
-	GetAccountByUsername(ctx context.Context, username string) (*account, error)
+	// FindAccountByUsername retrieves an account by its username.
+	FindAccountByUsername(ctx context.Context, username string) (*account, error)
 
 	// UpdateAccount updates an account's information.
 	UpdateAccount(ctx context.Context, params updateAccountParams) error
@@ -84,8 +84,8 @@ type Repository interface {
 	// CreateSession persists a new session.
 	CreateSession(ctx context.Context, session session) error
 
-	// GetSessionByToken retrieves a session by its token.
-	GetSessionByToken(ctx context.Context, token string) (*session, error)
+	// FindSessionByToken retrieves a session by its token.
+	FindSessionByToken(ctx context.Context, token string) (*session, error)
 
 	// UpdateSessionByToken updates a session's expiration time by its token.
 	UpdateSessionByToken(ctx context.Context, token, expiresAt, now string) error
@@ -150,7 +150,7 @@ func (r *defaultRepository) CreateAccount(ctx context.Context, account account) 
 	return r.queryer.NamedExecOneRowContext(ctx, statement, account)
 }
 
-func (r *defaultRepository) GetAllAccount(ctx context.Context) ([]account, error) {
+func (r *defaultRepository) FindAllAccounts(ctx context.Context) ([]account, error) {
 	const statement = `
 		SELECT
 			*
@@ -158,16 +158,16 @@ func (r *defaultRepository) GetAllAccount(ctx context.Context) ([]account, error
 			gs_account
 	`
 
-	var accountList []account
-	err := r.queryer.SelectContext(ctx, &accountList, statement)
+	var accounts []account
+	err := r.queryer.SelectContext(ctx, &accounts, statement)
 	if err != nil {
 		return nil, err
 	}
 
-	return accountList, nil
+	return accounts, nil
 }
 
-func (r *defaultRepository) GetAccountCountByRole(ctx context.Context, role string) (int, error) {
+func (r *defaultRepository) FindAccountCountByRole(ctx context.Context, role string) (int, error) {
 	const statement = `
 		SELECT
 			COUNT(id) AS count
@@ -190,7 +190,7 @@ func (r *defaultRepository) GetAccountCountByRole(ctx context.Context, role stri
 	return count, nil
 }
 
-func (r *defaultRepository) GetAccountByID(ctx context.Context, id string) (*account, error) {
+func (r *defaultRepository) FindAccountByID(ctx context.Context, id string) (*account, error) {
 	const statement = `
 		SELECT
 			*
@@ -204,20 +204,20 @@ func (r *defaultRepository) GetAccountByID(ctx context.Context, id string) (*acc
 		ID string `db:"id"`
 	}
 
-	var accountList []account
-	err := r.queryer.NamedSelectContext(ctx, &accountList, statement, params{ID: id})
+	var accounts []account
+	err := r.queryer.NamedSelectContext(ctx, &accounts, statement, params{ID: id})
 	if err != nil {
 		return nil, err
 	}
 
-	if len(accountList) == 0 {
+	if len(accounts) == 0 {
 		return nil, nil
 	}
 
-	return &accountList[0], nil
+	return &accounts[0], nil
 }
 
-func (r *defaultRepository) GetAccountByUsername(ctx context.Context, username string) (*account, error) {
+func (r *defaultRepository) FindAccountByUsername(ctx context.Context, username string) (*account, error) {
 	const statement = `
 		SELECT
 			*
@@ -231,17 +231,17 @@ func (r *defaultRepository) GetAccountByUsername(ctx context.Context, username s
 		Username string `db:"username"`
 	}
 
-	var accountList []account
-	err := r.queryer.NamedSelectContext(ctx, &accountList, statement, params{Username: username})
+	var accounts []account
+	err := r.queryer.NamedSelectContext(ctx, &accounts, statement, params{Username: username})
 	if err != nil {
 		return nil, err
 	}
 
-	if len(accountList) == 0 {
+	if len(accounts) == 0 {
 		return nil, nil
 	}
 
-	return &accountList[0], nil
+	return &accounts[0], nil
 }
 
 func (r *defaultRepository) UpdateAccount(ctx context.Context, params updateAccountParams) error {
@@ -300,7 +300,7 @@ func (r *defaultRepository) CreateSession(ctx context.Context, session session) 
 	return r.queryer.NamedExecOneRowContext(ctx, statement, session)
 }
 
-func (r *defaultRepository) GetSessionByToken(ctx context.Context, token string) (*session, error) {
+func (r *defaultRepository) FindSessionByToken(ctx context.Context, token string) (*session, error) {
 	const statement = `
 		SELECT
 			*
@@ -314,17 +314,17 @@ func (r *defaultRepository) GetSessionByToken(ctx context.Context, token string)
 		Token string `db:"token"`
 	}
 
-	var sessionList []session
-	err := r.queryer.NamedSelectContext(ctx, &sessionList, statement, params{Token: token})
+	var sessions []session
+	err := r.queryer.NamedSelectContext(ctx, &sessions, statement, params{Token: token})
 	if err != nil {
 		return nil, err
 	}
 
-	if len(sessionList) == 0 {
+	if len(sessions) == 0 {
 		return nil, nil
 	}
 
-	return &sessionList[0], nil
+	return &sessions[0], nil
 }
 
 func (r *defaultRepository) UpdateSessionByToken(ctx context.Context, token, expiresAt, now string) error {

@@ -5,38 +5,38 @@ import (
 )
 
 type HashingManager struct {
-	hasherMap     map[string]Hasher
+	hashersByName map[string]Hasher
 	defaultHasher Hasher
 }
 
-func NewHashingManager(hasherList ...Hasher) (*HashingManager, error) {
-	if len(hasherList) == 0 {
-		return nil, fmt.Errorf("hasher list cannot be empty")
+func NewHashingManager(hashers ...Hasher) (*HashingManager, error) {
+	if len(hashers) == 0 {
+		return nil, fmt.Errorf("hashers cannot be empty")
 	}
 
-	hasherMap := make(map[string]Hasher)
-	for _, hasher := range hasherList {
-		if _, ok := hasherMap[hasher.Name()]; ok {
+	hasherByName := make(map[string]Hasher)
+	for _, hasher := range hashers {
+		if _, ok := hasherByName[hasher.Name()]; ok {
 			return nil, fmt.Errorf("duplicated hasher name")
 		}
 
-		hasherMap[hasher.Name()] = hasher
+		hasherByName[hasher.Name()] = hasher
 	}
 
-	defaultHasherName := hasherList[0].Name()
+	defaultHasherName := hashers[0].Name()
 
 	return &HashingManager{
-		hasherMap:     hasherMap,
-		defaultHasher: hasherMap[defaultHasherName],
+		hashersByName: hasherByName,
+		defaultHasher: hasherByName[defaultHasherName],
 	}, nil
 }
 
 func (m *HashingManager) SetDefaultHasher(name string) error {
-	if _, ok := m.hasherMap[name]; !ok {
+	if _, ok := m.hashersByName[name]; !ok {
 		return fmt.Errorf("hasher not found: %s", name)
 	}
 
-	m.defaultHasher = m.hasherMap[name]
+	m.defaultHasher = m.hashersByName[name]
 	return nil
 }
 
@@ -67,7 +67,7 @@ func (m *HashingManager) CheckIfNeedsRehash(hash string) (bool, error) {
 }
 
 func (m *HashingManager) getHasherForHash(hash string) (Hasher, error) {
-	for _, hasher := range m.hasherMap {
+	for _, hasher := range m.hashersByName {
 		if hasher.IsValidHash(hash) {
 			return hasher, nil
 		}

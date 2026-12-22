@@ -11,7 +11,7 @@ import (
 	"github.com/jljl1337/gostarter/pkg/service"
 )
 
-var statusMap = map[service.ErrType]int{
+var statusByErrType = map[service.ErrType]int{
 	service.ErrTypeUnauthorized:               http.StatusUnauthorized,
 	service.ErrTypePaymentRequired:            http.StatusPaymentRequired,
 	service.ErrTypeForbidden:                  http.StatusForbidden,
@@ -40,11 +40,11 @@ var statusMap = map[service.ErrType]int{
 // If the error is not a service error, it writes a 500 Internal Server Error
 // response with a generic error message.
 //
-// The jsonCodeMap parameter is a map that allows you to specify custom JSON
-// error codes for specific service errors. If a matching service error is
+// The jsonCodeByError parameter is a map that allows you to specify custom
+// JSON error codes for specific service errors. If a matching service error is
 // found in the map, the corresponding JSON error code will be used in the
 // response.
-func WriteServiceError(w http.ResponseWriter, jsonCodeMap map[*service.Error]string, err error) {
+func WriteServiceError(w http.ResponseWriter, jsonCodeByError map[*service.Error]string, err error) {
 	var serviceErr *service.Error
 
 	if !errors.As(err, &serviceErr) {
@@ -53,12 +53,12 @@ func WriteServiceError(w http.ResponseWriter, jsonCodeMap map[*service.Error]str
 	}
 
 	statusCode := http.StatusInternalServerError
-	if mappedStatusCode, exists := statusMap[serviceErr.Type]; exists {
+	if mappedStatusCode, exists := statusByErrType[serviceErr.Type]; exists {
 		statusCode = mappedStatusCode
 	}
 
 	jsonCode := strconv.Itoa(statusCode)
-	for specificError, errJSONCode := range jsonCodeMap {
+	for specificError, errJSONCode := range jsonCodeByError {
 		if errors.Is(serviceErr, specificError) {
 			jsonCode = errJSONCode
 			break

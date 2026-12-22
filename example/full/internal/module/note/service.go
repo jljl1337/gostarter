@@ -70,23 +70,23 @@ func (s *Service) CreateNote(ctx context.Context, accountID string) error {
 	return nil
 }
 
-func (s *Service) GetNotesByAccountID(ctx context.Context, accountID string) ([]Note, error) {
+func (s *Service) FindNotesByAccountID(ctx context.Context, accountID string) ([]Note, error) {
 	repo, err := s.newRepository(s.db)
 	if err != nil {
 		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	noteList, err := repo.GetNoteByAccountID(ctx, accountID)
+	notes, err := repo.FindNotesByAccountID(ctx, accountID)
 	if err != nil {
-		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get notes by account ID: %w", err)
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to find notes by account ID: %w", err)
 	}
 
-	publicNoteList := make([]Note, len(noteList))
-	for i, note := range noteList {
-		publicNoteList[i] = note.ToPublic()
+	publicNotes := make([]Note, len(notes))
+	for i, note := range notes {
+		publicNotes[i] = note.ToPublic()
 	}
 
-	return publicNoteList, nil
+	return publicNotes, nil
 }
 
 func (s *Service) UpdateNotePositivityByID(ctx context.Context, noteID string) error {
@@ -100,9 +100,9 @@ func (s *Service) UpdateNotePositivityByID(ctx context.Context, noteID string) e
 		return service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	note, err := repo.GetNoteByID(ctx, noteID)
+	note, err := repo.FindNoteByID(ctx, noteID)
 	if err != nil {
-		return service.NewErrorf(service.ErrTypeInternal, "failed to get note by ID: %w", err)
+		return service.NewErrorf(service.ErrTypeInternal, "failed to find note by ID: %w", err)
 	}
 
 	if note == nil {
@@ -151,9 +151,9 @@ func (s *Service) UpdateNoteByID(ctx context.Context, arg UpdateNoteParams) erro
 	}
 	defer rollback()
 
-	note, err := repo.GetNoteByID(ctx, arg.ID)
+	note, err := repo.FindNoteByID(ctx, arg.ID)
 	if err != nil {
-		return service.NewErrorf(service.ErrTypeInternal, "failed to get note by ID: %w", err)
+		return service.NewErrorf(service.ErrTypeInternal, "failed to find note by ID: %w", err)
 	}
 
 	if note == nil {
@@ -198,9 +198,9 @@ func (s *Service) DeleteNoteByID(ctx context.Context, accountID, noteID string) 
 	}
 	defer rollback()
 
-	note, err := repo.GetNoteByID(ctx, noteID)
+	note, err := repo.FindNoteByID(ctx, noteID)
 	if err != nil {
-		return service.NewErrorf(service.ErrTypeInternal, "failed to get note by ID: %w", err)
+		return service.NewErrorf(service.ErrTypeInternal, "failed to find note by ID: %w", err)
 	}
 
 	if note == nil {

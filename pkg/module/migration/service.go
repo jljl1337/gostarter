@@ -20,8 +20,8 @@ type Candidate struct {
 }
 
 type Service struct {
-	newRepositoryTx        NewRepositoryTx
-	migrationCandidateList []Candidate
+	newRepositoryTx     NewRepositoryTx
+	migrationCandidates []Candidate
 }
 
 func NewService() *Service {
@@ -31,7 +31,7 @@ func NewService() *Service {
 }
 
 func (s *Service) AddCandidate(name string, db *repository.Database, migrationFS fs.FS) {
-	s.migrationCandidateList = append(s.migrationCandidateList, Candidate{
+	s.migrationCandidates = append(s.migrationCandidates, Candidate{
 		name:        name,
 		db:          db,
 		migrationFS: migrationFS,
@@ -39,11 +39,11 @@ func (s *Service) AddCandidate(name string, db *repository.Database, migrationFS
 }
 
 func (s *Service) migrateAll(ctx context.Context) error {
-	if len(s.migrationCandidateList) == 0 {
+	if len(s.migrationCandidates) == 0 {
 		return fmt.Errorf("no migration candidates found")
 	}
 
-	for _, candidate := range s.migrationCandidateList {
+	for _, candidate := range s.migrationCandidates {
 		log.Debugf("Starting migration for candidate: %s", candidate.name)
 		if err := s.migrateCandidate(ctx, candidate); err != nil {
 			return fmt.Errorf("failed to migrate candidate %s: %w", candidate.name, err)
@@ -67,17 +67,17 @@ func (s *Service) migrateCandidate(ctx context.Context, candidate Candidate) err
 
 	now := generator.NowISO8601()
 
-	embeddedMigrationList, err := s.loadMigrations(candidate.migrationFS, now)
+	embeddedMigrations, err := s.loadMigrations(candidate.migrationFS, now)
 	if err != nil {
 		return fmt.Errorf("failed to load migrations: %w", err)
 	}
 
-	appliedMigrationList, err := repo.GetAppliedMigrations(ctx)
+	appliedMigrations, err := repo.FindAppliedMigrations(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to get applied migrations: %w", err)
+		return fmt.Errorf("failed to find applied migrations: %w", err)
 	}
 
-	err = s.runMigration(ctx, repo, embeddedMigrationList, appliedMigrationList)
+	err = s.runMigration(ctx, repo, embeddedMigrations, appliedMigrations)
 	if err != nil {
 		return fmt.Errorf("failed to migrate: %w", err)
 	}
@@ -91,10 +91,10 @@ func (s *Service) migrateCandidate(ctx context.Context, candidate Candidate) err
 }
 
 func (s *Service) loadMigrations(migrationFS fs.FS, now string) ([]Migration, error) {
-	migrationMap := make(map[string]Migration)
-	migrationList := make([]Migration, 0)
+	migrationByID := make(map[string]Migration)
+	migrations := make([]Migration, 0)
 
-	// Get all migrations from the embedded filesystem
+	// Find all migrations from the embedded filesystem
 	err := fs.WalkDir(migrationFS, ".", func(path string, dirEntry fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("failed to walk migration directory: %w", err)
@@ -106,7 +106,6 @@ func (s *Service) loadMigrations(migrationFS fs.FS, now string) ([]Migration, er
 			return nil
 		}
 
-		// Get the migration statement
 		filename := dirEntry.Name()
 
 		// Skip files that don't match the expected migration filename pattern
@@ -135,7 +134,7 @@ func (s *Service) loadMigrations(migrationFS fs.FS, now string) ([]Migration, er
 		}
 
 		// Update or create the migration entry
-		migration, exists := migrationMap[migrationID]
+		migration, exists := migrationByID[migrationID]
 		if !exists {
 			migration = Migration{
 				ID:         migrationID,
@@ -149,9 +148,9 @@ func (s *Service) loadMigrations(migrationFS fs.FS, now string) ([]Migration, er
 			migration.DownStatement = statement
 		}
 
-		migrationMap[migrationID] = migration
+		migrationByID[migrationID] = migration
 		if exists {
-			migrationList = append(migrationList, migration)
+			migrations = append(migrations, migration)
 		}
 
 		return nil
@@ -160,18 +159,18 @@ func (s *Service) loadMigrations(migrationFS fs.FS, now string) ([]Migration, er
 		return nil, fmt.Errorf("failed to load migrations: %w", err)
 	}
 
-	// Sort the migration list by ID to ensure they are applied in the correct
+	// Sort the migrations by ID to ensure they are applied in the correct
 	// order
-	slices.SortFunc(migrationList, func(a, b Migration) int {
+	slices.SortFunc(migrations, func(a, b Migration) int {
 		return cmp.Compare(a.ID, b.ID)
 	})
 
-	return migrationList, nil
+	return migrations, nil
 }
 
-func (s *Service) runMigration(ctx context.Context, repo Repository, embeddedList, appliedList []Migration) error {
-	embeddedLen := len(embeddedList)
-	appliedLen := len(appliedList)
+func (s *Service) runMigration(ctx context.Context, repo Repository, embeddedMigrations, appliedMigrations []Migration) error {
+	embeddedLen := len(embeddedMigrations)
+	appliedLen := len(appliedMigrations)
 
 	if embeddedLen > appliedLen {
 		log.Debugf("Applying %d new migrations", embeddedLen-appliedLen)
@@ -185,13 +184,13 @@ func (s *Service) runMigration(ctx context.Context, repo Repository, embeddedLis
 	minLen := min(embeddedLen, appliedLen)
 
 	for i := range minLen {
-		log.Debugf("Verifying migration %s", embeddedList[i].ID)
-		idSame := embeddedList[i].ID == appliedList[i].ID
-		upSame := embeddedList[i].UpStatement == appliedList[i].UpStatement
-		downSame := embeddedList[i].DownStatement == appliedList[i].DownStatement
+		log.Debugf("Verifying migration %s", embeddedMigrations[i].ID)
+		idSame := embeddedMigrations[i].ID == appliedMigrations[i].ID
+		upSame := embeddedMigrations[i].UpStatement == appliedMigrations[i].UpStatement
+		downSame := embeddedMigrations[i].DownStatement == appliedMigrations[i].DownStatement
 
 		if !idSame || !upSame || !downSame {
-			return fmt.Errorf("applied migration %s does not match embedded migration %s", appliedList[i].ID, embeddedList[i].ID)
+			return fmt.Errorf("applied migration %s does not match embedded migration %s", appliedMigrations[i].ID, embeddedMigrations[i].ID)
 		}
 	}
 
@@ -199,29 +198,29 @@ func (s *Service) runMigration(ctx context.Context, repo Repository, embeddedLis
 	if embeddedLen > appliedLen {
 		// Apply new migrations
 		for i := minLen; i < embeddedLen; i++ {
-			log.Infof("Applying migration %s", embeddedList[i].ID)
-			err := repo.RunStatement(ctx, embeddedList[i].UpStatement)
+			log.Infof("Applying migration %s", embeddedMigrations[i].ID)
+			err := repo.RunStatement(ctx, embeddedMigrations[i].UpStatement)
 			if err != nil {
-				return fmt.Errorf("failed to apply migration %s: %w", embeddedList[i].ID, err)
+				return fmt.Errorf("failed to apply migration %s: %w", embeddedMigrations[i].ID, err)
 			}
 
-			err = repo.InsertMigration(ctx, embeddedList[i])
+			err = repo.InsertMigration(ctx, embeddedMigrations[i])
 			if err != nil {
-				return fmt.Errorf("failed to insert applied migration %s: %w", embeddedList[i].ID, err)
+				return fmt.Errorf("failed to insert applied migration %s: %w", embeddedMigrations[i].ID, err)
 			}
 		}
 	} else if embeddedLen < appliedLen {
 		// Rollback migrations
 		for i := appliedLen - 1; i >= minLen; i-- {
-			log.Infof("Rolling back migration %s", appliedList[i].ID)
-			err := repo.RunStatement(ctx, appliedList[i].DownStatement)
+			log.Infof("Rolling back migration %s", appliedMigrations[i].ID)
+			err := repo.RunStatement(ctx, appliedMigrations[i].DownStatement)
 			if err != nil {
-				return fmt.Errorf("failed to rollback migration %s: %w", appliedList[i].ID, err)
+				return fmt.Errorf("failed to rollback migration %s: %w", appliedMigrations[i].ID, err)
 			}
 
-			err = repo.DeleteMigrationByID(ctx, appliedList[i].ID)
+			err = repo.DeleteMigrationByID(ctx, appliedMigrations[i].ID)
 			if err != nil {
-				return fmt.Errorf("failed to delete rolled back migration %s: %w", appliedList[i].ID, err)
+				return fmt.Errorf("failed to delete rolled back migration %s: %w", appliedMigrations[i].ID, err)
 			}
 		}
 	}

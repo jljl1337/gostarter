@@ -51,7 +51,7 @@ func (e *EnvLoader) ReadEnvFiles(files ...string) error {
 // is not present, it converts the struct field name to screaming snake case.
 // It also supports default values specified in the "default" struct tag.
 //
-// [EnvLoader.GetString] is used to retrieve the environment variable values.
+// [EnvLoader.ReadString] is used to retrieve the environment variable values.
 func (e *EnvLoader) LoadIntoStruct(target any) error {
 	pointer := reflect.ValueOf(target)
 	if pointer.Kind() != reflect.Pointer || pointer.IsNil() {
@@ -78,9 +78,9 @@ func (e *EnvLoader) LoadIntoStruct(target any) error {
 		}
 
 		defaultValue, _ := typeField.Tag.Lookup("default")
-		envValue, err := e.GetString(envKey, defaultValue)
+		envValue, err := e.ReadString(envKey, defaultValue)
 		if err != nil {
-			return fmt.Errorf("error getting string value for key %s: %w", envKey, err)
+			return fmt.Errorf("error reading string value for key %s: %w", envKey, err)
 		}
 
 		if err := e.setField(valueField, envValue); err != nil {
@@ -161,12 +161,12 @@ func (e *EnvLoader) setField(field reflect.Value, value string) error {
 	return nil
 }
 
-// GetString retrieves the value of the environment variable specified by key.
+// ReadString retrieves the value of the environment variable specified by key.
 // If a corresponding *_FILE environment variable is set, it reads the value
 // from the specified file. Otherwise, if the environment variable is not set,
 // it returns the provided defaultValue. The `key` parameter is
 // case-insensitive and will be converted to uppercase.
-func (e *EnvLoader) GetString(key string, defaultValue string) (string, error) {
+func (e *EnvLoader) ReadString(key string, defaultValue string) (string, error) {
 	if e.Prefix != "" {
 		key = e.Prefix + "_" + key
 		key = strings.ToUpper(key)

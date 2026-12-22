@@ -37,13 +37,13 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	log.SetCustomLogger(-4) // Debug
 
-	lifecycleList := []server.Lifecycle{}
+	lifecycles := []server.Lifecycle{}
 
-	routerList := []transport.Router{}
+	routers := []transport.Router{}
 
 	// Database
 
-	var databaseOptionList []database.ServiceOption
+	var databaseOptions []database.ServiceOption
 
 	switch env.Variables.DatabaseEngine {
 	case env.DatabaseEngineSQLite:
@@ -51,7 +51,7 @@ func NewServer(envFile string) (*server.Server, error) {
 			Dir:           filepath.Join(env.Variables.DataDir, LiveDir, SQLiteDir),
 			BusyTimeoutMs: 30000,
 		}
-		databaseOptionList = append(databaseOptionList, database.WithSQLiteConfig(cfg))
+		databaseOptions = append(databaseOptions, database.WithSQLiteConfig(cfg))
 	case env.DatabaseEnginePostgreSQL:
 		cfg := database.PostgreSQLConfig{
 			Host:         env.Variables.PostgreSQLHost,
@@ -60,13 +60,13 @@ func NewServer(envFile string) (*server.Server, error) {
 			Password:     env.Variables.PostgreSQLPassword,
 			DatabaseName: env.Variables.PostgreSQLDatabase,
 		}
-		databaseOptionList = append(databaseOptionList, database.WithPostgreSQLConfig(cfg))
+		databaseOptions = append(databaseOptions, database.WithPostgreSQLConfig(cfg))
 	default:
 		return nil, fmt.Errorf("invalid database engine")
 	}
 
 	databaseService, err := database.NewService(
-		databaseOptionList...,
+		databaseOptions...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create database service: %w", err)
@@ -74,7 +74,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	databaseController := database.NewController(databaseService)
 
-	lifecycleList = append(lifecycleList, databaseController)
+	lifecycles = append(lifecycles, databaseController)
 
 	// Migration
 
@@ -82,7 +82,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	migrationController := migration.NewController(migrationService)
 
-	lifecycleList = append(lifecycleList, migrationController)
+	lifecycles = append(lifecycles, migrationController)
 
 	// Cron
 
@@ -93,7 +93,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	cronController := cron.NewController(cronService)
 
-	lifecycleList = append(lifecycleList, cronController)
+	lifecycles = append(lifecycles, cronController)
 
 	// Queue
 
@@ -108,7 +108,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	queueController := queue.NewController(queueService)
 
-	lifecycleList = append(lifecycleList, queueController)
+	lifecycles = append(lifecycles, queueController)
 
 	// Auth
 
@@ -133,7 +133,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	authController := auth.NewController(authService)
 
-	routerList = append(routerList, authController)
+	routers = append(routers, authController)
 
 	// Note
 
@@ -162,7 +162,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	noteController := note.NewController(noteService, authController)
 
-	routerList = append(routerList, noteController)
+	routers = append(routers, noteController)
 
 	// Management
 
@@ -170,7 +170,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	managementController := management.NewController(managementService, authController)
 
-	routerList = append(routerList, managementController)
+	routers = append(routers, managementController)
 
 	// Restful
 
@@ -188,7 +188,7 @@ func NewServer(envFile string) (*server.Server, error) {
 			"commit_sha": env.CommitSHA,
 		}),
 		restful.WithAPIRouter(
-			routerList...,
+			routers...,
 		),
 		restful.WithAPIMiddleware(
 			transport.Recovery(),
@@ -200,11 +200,11 @@ func NewServer(envFile string) (*server.Server, error) {
 		return nil, fmt.Errorf("failed to create restful controller: %w", err)
 	}
 
-	lifecycleList = append(lifecycleList, restfulController)
+	lifecycles = append(lifecycles, restfulController)
 
 	// Server
 
-	server, err := server.NewServer(lifecycleList)
+	server, err := server.NewServer(lifecycles)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create server: %w", err)
 	}

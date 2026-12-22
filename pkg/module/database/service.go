@@ -9,7 +9,7 @@ import (
 )
 
 type Service struct {
-	dbMap            map[string]*repository.Database
+	dbByModuleName   map[string]*repository.Database
 	newDB            func(module string) (*repository.Database, error)
 	sqliteConfig     SQLiteConfig
 	postgresqlConfig PostgreSQLConfig
@@ -28,12 +28,12 @@ type PostgreSQLConfig struct {
 	DatabaseName string
 }
 
-func NewService(optionList ...ServiceOption) (*Service, error) {
+func NewService(options ...ServiceOption) (*Service, error) {
 	service := &Service{
-		dbMap: make(map[string]*repository.Database),
+		dbByModuleName: make(map[string]*repository.Database),
 	}
 
-	for _, option := range optionList {
+	for _, option := range options {
 		err := option(service)
 		if err != nil {
 			return nil, fmt.Errorf("failed to apply service option: %w", err)
@@ -52,7 +52,7 @@ func (s *Service) NewModuleDB(module string) (*repository.Database, error) {
 		return nil, fmt.Errorf("module name cannot be empty")
 	}
 
-	if _, exists := s.dbMap[module]; exists {
+	if _, exists := s.dbByModuleName[module]; exists {
 		return nil, fmt.Errorf("database for module %s already exists", module)
 	}
 
@@ -61,7 +61,7 @@ func (s *Service) NewModuleDB(module string) (*repository.Database, error) {
 		return nil, fmt.Errorf("failed to create database for module %s: %w", module, err)
 	}
 
-	s.dbMap[module] = db
+	s.dbByModuleName[module] = db
 
 	return db, nil
 }
@@ -106,7 +106,7 @@ func (s *Service) newPostgreSQLDB(module string) (*repository.Database, error) {
 }
 
 func (s *Service) pingAll(ctx context.Context) error {
-	for _, db := range s.dbMap {
+	for _, db := range s.dbByModuleName {
 		if err := db.PingContext(ctx); err != nil {
 			return fmt.Errorf("failed to start database service: %w", err)
 		}
@@ -116,7 +116,7 @@ func (s *Service) pingAll(ctx context.Context) error {
 }
 
 func (s *Service) closeAll(ctx context.Context) error {
-	for _, db := range s.dbMap {
+	for _, db := range s.dbByModuleName {
 		if err := db.Close(ctx); err != nil {
 			return fmt.Errorf("failed to stop database service: %w", err)
 		}
