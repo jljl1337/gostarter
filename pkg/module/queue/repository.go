@@ -21,24 +21,26 @@ type Task struct {
 type NewRepository func(*repository.Database) (Repository, error)
 
 type Repository interface {
-	// TaskExist checks if a task with the same lane, payload, and status
+	// InsertTask persists a new pending task.
+	InsertTask(ctx context.Context, task Task) error
+
+	// FindIfTaskExist checks if a task with the same lane, payload, and status
 	// already exists.
-	TaskExist(ctx context.Context, task Task) (bool, error)
+	FindIfTaskExist(ctx context.Context, task Task) (bool, error)
 
-	// CreateTask persists a new pending task.
-	CreateTask(ctx context.Context, task Task) error
-
-	// SetTaskStatusByStatus updates the status of tasks from one to another.
-	SetTaskStatusByStatus(ctx context.Context, fromStatus, toStatus, updatedAt string) error
-
-	// FindLanesByStatus returns the distinct lanes for the given status.
-	FindLanesByStatus(ctx context.Context, status string) ([]string, error)
-
-	// NextTask returns the task for the given lane and status.
-	NextTask(ctx context.Context, lane, status string) (*Task, error)
+	// FindNextTask returns the first task for the given lane and status,
+	// ordered by creation time and ID.
+	FindNextTask(ctx context.Context, lane, status string) (*Task, error)
 
 	// UpdateTask updates the task by its ID.
 	UpdateTask(ctx context.Context, task Task) error
+
+	// UpdateTasksStatusByStatus updates the status of tasks from one to
+	// another.
+	UpdateTasksStatusByStatus(ctx context.Context, fromStatus, toStatus, updatedAt string) error
+
+	// FindLanesByStatus returns the distinct lanes for the given status.
+	FindLanesByStatus(ctx context.Context, status string) ([]string, error)
 }
 
 type defaultRepository struct {
@@ -56,7 +58,34 @@ func newDefaultRepository(db *repository.Database) (Repository, error) {
 	}, nil
 }
 
-func (r *defaultRepository) TaskExist(ctx context.Context, task Task) (bool, error) {
+func (r *defaultRepository) InsertTask(ctx context.Context, task Task) error {
+	const statement = `
+		INSERT INTO
+			gs_queue_task (
+				id,
+				lane,
+				payload,
+				status,
+				failed_attempts,
+				failed_cause,
+				created_at,
+				updated_at
+			) VALUES (
+				:id,
+				:lane,
+				:payload,
+				:status,
+				:failed_attempts,
+				:failed_cause,
+				:created_at,
+				:updated_at
+			)
+	`
+
+	return r.queryer.NamedExecOneRowContext(ctx, statement, task)
+}
+
+func (r *defaultRepository) FindIfTaskExist(ctx context.Context, task Task) (bool, error) {
 	const statement = `
 		SELECT
 			COUNT(1)
@@ -89,85 +118,7 @@ func (r *defaultRepository) TaskExist(ctx context.Context, task Task) (bool, err
 	return count > 0, nil
 }
 
-func (r *defaultRepository) CreateTask(ctx context.Context, task Task) error {
-	const statement = `
-		INSERT INTO
-			gs_queue_task (
-				id,
-				lane,
-				payload,
-				status,
-				failed_attempts,
-				failed_cause,
-				created_at,
-				updated_at
-			) VALUES (
-				:id,
-				:lane,
-				:payload,
-				:status,
-				:failed_attempts,
-				:failed_cause,
-				:created_at,
-				:updated_at
-			)
-	`
-
-	return r.queryer.NamedExecOneRowContext(ctx, statement, task)
-}
-
-func (r *defaultRepository) SetTaskStatusByStatus(ctx context.Context, fromStatus, toStatus, updatedAt string) error {
-	const statement = `
-		UPDATE
-			gs_queue_task
-		SET
-			status = :to_status,
-			updated_at = :updated_at
-		WHERE
-			status = :from_status
-	`
-
-	type params struct {
-		FromStatus string `db:"from_status"`
-		ToStatus   string `db:"to_status"`
-		UpdatedAt  string `db:"updated_at"`
-	}
-
-	p := params{
-		FromStatus: fromStatus,
-		ToStatus:   toStatus,
-		UpdatedAt:  updatedAt,
-	}
-
-	_, err := r.queryer.NamedExecRowsAffectedContext(ctx, statement, p)
-	return err
-}
-
-func (r *defaultRepository) FindLanesByStatus(ctx context.Context, status string) ([]string, error) {
-	const statement = `
-		SELECT
-			DISTINCT lane
-		FROM
-			gs_queue_task
-		WHERE
-			status = :status
-	`
-
-	type params struct {
-		Status string `db:"status"`
-	}
-
-	p := params{
-		Status: status,
-	}
-
-	var lanes []string
-	err := r.queryer.NamedSelectContext(ctx, &lanes, statement, p)
-
-	return lanes, err
-}
-
-func (r *defaultRepository) NextTask(ctx context.Context, lane, status string) (*Task, error) {
+func (r *defaultRepository) FindNextTask(ctx context.Context, lane, status string) (*Task, error) {
 	const statement = `
 		SELECT
 			*
@@ -205,6 +156,33 @@ func (r *defaultRepository) NextTask(ctx context.Context, lane, status string) (
 	return &items[0], nil
 }
 
+func (r *defaultRepository) UpdateTasksStatusByStatus(ctx context.Context, fromStatus, toStatus, updatedAt string) error {
+	const statement = `
+		UPDATE
+			gs_queue_task
+		SET
+			status = :to_status,
+			updated_at = :updated_at
+		WHERE
+			status = :from_status
+	`
+
+	type params struct {
+		FromStatus string `db:"from_status"`
+		ToStatus   string `db:"to_status"`
+		UpdatedAt  string `db:"updated_at"`
+	}
+
+	p := params{
+		FromStatus: fromStatus,
+		ToStatus:   toStatus,
+		UpdatedAt:  updatedAt,
+	}
+
+	_, err := r.queryer.NamedExecRowsAffectedContext(ctx, statement, p)
+	return err
+}
+
 func (r *defaultRepository) UpdateTask(ctx context.Context, task Task) error {
 	const statement = `
 		UPDATE
@@ -219,4 +197,28 @@ func (r *defaultRepository) UpdateTask(ctx context.Context, task Task) error {
 	`
 
 	return r.queryer.NamedExecOneRowContext(ctx, statement, task)
+}
+
+func (r *defaultRepository) FindLanesByStatus(ctx context.Context, status string) ([]string, error) {
+	const statement = `
+		SELECT
+			DISTINCT lane
+		FROM
+			gs_queue_task
+		WHERE
+			status = :status
+	`
+
+	type params struct {
+		Status string `db:"status"`
+	}
+
+	p := params{
+		Status: status,
+	}
+
+	var lanes []string
+	err := r.queryer.NamedSelectContext(ctx, &lanes, statement, p)
+
+	return lanes, err
 }
