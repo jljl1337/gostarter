@@ -754,14 +754,15 @@ func (s *Service) DeleteAccountByID(ctx context.Context, accountID string) error
 	return nil
 }
 
-func (s *Service) SessionCleanupCron(ctx context.Context) {
+func (s *Service) SessionCleanupCron(ctx context.Context) error {
 	sessionsDeleted, err := s.DeleteExpiredSessions(ctx)
 	if err != nil {
 		log.Errorf("Session cleanup cron failed: %v", err)
-		return
+		return err
 	}
 
 	log.Infof("Session cleanup cron completed, deleted %d expired sessions", sessionsDeleted)
+	return nil
 }
 
 func (s *Service) DeleteExpiredSessions(ctx context.Context) (int64, error) {
