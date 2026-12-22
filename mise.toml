@@ -1,6 +1,6 @@
 [tools]
 go = "1.27"
-"go:golang.org/x/tools/gopls" = "latest"
+"go:golang.org/x/tools/gopls" = { version = "latest", lazy = true }
 golangci-lint = "latest"
 pnpm = "latest"
 
