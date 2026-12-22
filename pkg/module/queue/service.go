@@ -100,7 +100,7 @@ func (s *Service) Enqueue(ctx context.Context, lane, payload string) error {
 		return fmt.Errorf("failed to create repository: %w", err)
 	}
 
-	exist, err := repo.TaskExist(ctx, task)
+	exist, err := repo.FindIfTaskExist(ctx, task)
 	if err != nil {
 		return fmt.Errorf("failed to check if task exists: %w", err)
 	}
@@ -109,7 +109,7 @@ func (s *Service) Enqueue(ctx context.Context, lane, payload string) error {
 		return nil // task already exists, no need to enqueue again
 	}
 
-	if err := repo.CreateTask(ctx, task); err != nil {
+	if err := repo.InsertTask(ctx, task); err != nil {
 		return fmt.Errorf("failed to create task: %w", err)
 	}
 
@@ -142,7 +142,7 @@ func (s *Service) start(ctx context.Context) error {
 
 	now := generator.NowISO8601()
 
-	if err := repo.SetTaskStatusByStatus(ctx, taskStatusRunning, taskStatusPending, now); err != nil {
+	if err := repo.UpdateTasksStatusByStatus(ctx, taskStatusRunning, taskStatusPending, now); err != nil {
 		return fmt.Errorf("failed to reset running tasks to pending: %w", err)
 	}
 
@@ -249,7 +249,7 @@ func (s *Service) work(ctx context.Context, l *laneState, h Handler, cfg laneCon
 			return
 		}
 
-		task, err := repo.NextTask(ctx, l.name, taskStatusPending)
+		task, err := repo.FindNextTask(ctx, l.name, taskStatusPending)
 		if err != nil {
 			log.Errorf("Failed to fetch next task for lane %s: %v", l.name, err)
 			task = nil // move on: wait for the next wake-up

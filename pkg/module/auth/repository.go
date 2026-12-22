@@ -60,8 +60,8 @@ type NewRepository func(*repository.Database) (Repository, error)
 type NewRepositoryTx func(context.Context, *repository.Database, *sql.TxOptions) (Repository, repository.RollbackFunc, repository.CommitFunc, error)
 
 type Repository interface {
-	// CreateAccount persists a new account.
-	CreateAccount(ctx context.Context, account account) error
+	// InsertAccount persists a new account.
+	InsertAccount(ctx context.Context, account account) error
 
 	// FindAllAccounts retrieves all accounts.
 	FindAllAccounts(ctx context.Context) ([]account, error)
@@ -81,8 +81,8 @@ type Repository interface {
 	// DeleteAccount deletes an account by its ID.
 	DeleteAccount(ctx context.Context, id string) error
 
-	// CreateSession persists a new session.
-	CreateSession(ctx context.Context, session session) error
+	// InsertSession persists a new session.
+	InsertSession(ctx context.Context, session session) error
 
 	// FindSessionByToken retrieves a session by its token.
 	FindSessionByToken(ctx context.Context, token string) (*session, error)
@@ -127,7 +127,7 @@ func newDefaultRepositoryTx(ctx context.Context, db *repository.Database, opts *
 	return repository, rollback, commit, nil
 }
 
-func (r *defaultRepository) CreateAccount(ctx context.Context, account account) error {
+func (r *defaultRepository) InsertAccount(ctx context.Context, account account) error {
 	const statement = `
 		INSERT INTO
 			gs_account (
@@ -275,7 +275,7 @@ func (r *defaultRepository) DeleteAccount(ctx context.Context, id string) error 
 	return r.queryer.NamedExecOneRowContext(ctx, statement, params{ID: id})
 }
 
-func (r *defaultRepository) CreateSession(ctx context.Context, session session) error {
+func (r *defaultRepository) InsertSession(ctx context.Context, session session) error {
 	const statement = `
 		INSERT INTO
 			gs_session (

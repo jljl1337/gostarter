@@ -33,7 +33,7 @@ type NewRepository func(*repository.Database) (Repository, error)
 type NewRepositoryTx func(context.Context, *repository.Database, *sql.TxOptions) (Repository, repository.RollbackFunc, repository.CommitFunc, error)
 
 type Repository interface {
-	CreateNote(ctx context.Context, note note) error
+	InsertNote(ctx context.Context, note note) error
 
 	FindNoteByID(ctx context.Context, id string) (*note, error)
 
@@ -72,7 +72,7 @@ func newDefaultRepositoryTx(ctx context.Context, db *repository.Database, opts *
 	return repository, rollback, commit, nil
 }
 
-func (r *defaultRepository) CreateNote(ctx context.Context, note note) error {
+func (r *defaultRepository) InsertNote(ctx context.Context, note note) error {
 	const statement = `
 		INSERT INTO
 			note (

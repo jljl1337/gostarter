@@ -58,7 +58,7 @@ func (s *Service) CreateNote(ctx context.Context, accountID string) error {
 		UpdatedAt:  now,
 	}
 
-	err = repo.CreateNote(ctx, note)
+	err = repo.InsertNote(ctx, note)
 	if err != nil {
 		return service.NewErrorf(service.ErrTypeInternal, "failed to create note: %w", err)
 	}

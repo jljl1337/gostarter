@@ -334,7 +334,7 @@ func (s *Service) SignUp(ctx context.Context, username, password string) error {
 		accountRole = s.TopRole()
 	}
 
-	if err = repo.CreateAccount(ctx, account{
+	if err = repo.InsertAccount(ctx, account{
 		ID:           s.newID(),
 		Username:     username,
 		PasswordHash: passwordHash,
@@ -367,7 +367,7 @@ func (s *Service) CreatePreSession(ctx context.Context) (string, string, error) 
 	currentTime := generator.NowISO8601()
 	expiresAt := generator.MinutesFromNowISO8601(s.preSessionLifetimeMin)
 
-	if err := repo.CreateSession(ctx, session{
+	if err := repo.InsertSession(ctx, session{
 		ID:        sessionID,
 		AccountID: nil,
 		Token:     sessionToken,
@@ -493,7 +493,7 @@ func (s *Service) SignIn(ctx context.Context, arg SignInParams) (string, string,
 	CSRFToken := generator.NewToken(s.csrfTokenLength, s.csrfTokenCharset)
 	expiresAt := generator.MinutesFromNowISO8601(s.sessionLifetimeMin)
 
-	err = repo.CreateSession(ctx, session{
+	err = repo.InsertSession(ctx, session{
 		ID:        sessionID,
 		AccountID: &account.ID,
 		Token:     sessionToken,
