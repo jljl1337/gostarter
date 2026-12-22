@@ -131,6 +131,17 @@ func NewServer(envFile string) (*server.Server, error) {
 		return nil, fmt.Errorf("failed to create auth service: %w", err)
 	}
 
+	err = cronService.AddJob(
+		"auth.session_cleanup",
+		authService.SessionCleanupCron,
+		cron.WithCronSchedule(cron.CronSchedule{
+			CronTab: "0 0 * * *",
+		}),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add session cleanup cron job: %w", err)
+	}
+
 	authController := auth.NewController(authService)
 
 	routers = append(routers, authController)
