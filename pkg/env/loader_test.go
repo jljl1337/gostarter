@@ -149,7 +149,7 @@ func TestGetString(t *testing.T) {
 	t.Run("returns default when unset", func(t *testing.T) {
 		loader := &EnvLoader{}
 
-		got, err := loader.GetString("GOSTARTER_TEST_UNSET", "fallback")
+		got, err := loader.ReadString("GOSTARTER_TEST_UNSET", "fallback")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -163,7 +163,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key, "from-env")
 
 		loader := &EnvLoader{}
-		got, err := loader.GetString(key, "fallback")
+		got, err := loader.ReadString(key, "fallback")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -177,7 +177,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key, "prefixed")
 
 		loader := &EnvLoader{Prefix: "gostarter_test_prefix"}
-		got, err := loader.GetString("key", "")
+		got, err := loader.ReadString("key", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -193,7 +193,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key+"_FILE", path)
 
 		loader := &EnvLoader{}
-		got, err := loader.GetString(key, "")
+		got, err := loader.ReadString(key, "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -209,7 +209,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key+"_FILE", path)
 
 		loader := &EnvLoader{}
-		got, err := loader.GetString(key, "")
+		got, err := loader.ReadString(key, "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -224,7 +224,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key+"_FILE", path)
 
 		loader := &EnvLoader{Prefix: "gostarter_test_prefix_file"}
-		got, err := loader.GetString("token", "")
+		got, err := loader.ReadString("token", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -238,7 +238,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key+"_FILE", filepath.Join(t.TempDir(), "missing.txt"))
 
 		loader := &EnvLoader{}
-		if _, err := loader.GetString(key, ""); err == nil {
+		if _, err := loader.ReadString(key, ""); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})

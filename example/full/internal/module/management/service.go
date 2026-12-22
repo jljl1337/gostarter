@@ -8,8 +8,8 @@ import (
 )
 
 type authService interface {
-	GetAllAccount(ctx context.Context) ([]auth.Account, error)
-	GetAccountByID(ctx context.Context, id string) (*auth.Account, error)
+	FindAllAccounts(ctx context.Context) ([]auth.Account, error)
+	FindAccountByID(ctx context.Context, id string) (*auth.Account, error)
 	UpdateRole(ctx context.Context, account auth.Account, newRole string) error
 	DeleteAccountByID(ctx context.Context, id string) error
 	HasRole(role string) bool
@@ -26,17 +26,17 @@ func NewService(authService authService) *Service {
 	}
 }
 
-func (s *Service) getAllAccount(ctx context.Context) ([]auth.Account, error) {
-	accounts, err := s.authService.GetAllAccount(ctx)
+func (s *Service) findAllAccounts(ctx context.Context) ([]auth.Account, error) {
+	accounts, err := s.authService.FindAllAccounts(ctx)
 	if err != nil {
-		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get all accounts: %w", err)
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to find all accounts: %w", err)
 	}
 
 	return accounts, nil
 }
 
 func (s *Service) updateRole(ctx context.Context, actor auth.Account, targetAccountID string, newRole string) error {
-	targetAccount, err := s.getManagedAccountByID(ctx, actor, targetAccountID)
+	targetAccount, err := s.findManagedAccountByID(ctx, actor, targetAccountID)
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func (s *Service) updateRole(ctx context.Context, actor auth.Account, targetAcco
 }
 
 func (s *Service) deleteAccount(ctx context.Context, actor auth.Account, targetAccountID string) error {
-	targetAccount, err := s.getManagedAccountByID(ctx, actor, targetAccountID)
+	targetAccount, err := s.findManagedAccountByID(ctx, actor, targetAccountID)
 	if err != nil {
 		return err
 	}
@@ -53,10 +53,10 @@ func (s *Service) deleteAccount(ctx context.Context, actor auth.Account, targetA
 	return s.authService.DeleteAccountByID(ctx, targetAccount.ID)
 }
 
-func (s *Service) getManagedAccountByID(ctx context.Context, actor auth.Account, accountID string) (*auth.Account, error) {
-	account, err := s.authService.GetAccountByID(ctx, accountID)
+func (s *Service) findManagedAccountByID(ctx context.Context, actor auth.Account, accountID string) (*auth.Account, error) {
+	account, err := s.authService.FindAccountByID(ctx, accountID)
 	if err != nil {
-		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get account by ID: %w", err)
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to find account by ID: %w", err)
 	}
 
 	if account == nil {

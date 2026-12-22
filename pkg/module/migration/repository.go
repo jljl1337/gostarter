@@ -19,7 +19,7 @@ type NewRepositoryTx func(context.Context, *repository.Database, *sql.TxOptions)
 
 type Repository interface {
 	CreateMigrationTable(context.Context) error
-	GetAppliedMigrations(context.Context) ([]Migration, error)
+	FindAppliedMigrations(context.Context) ([]Migration, error)
 	RunStatement(context.Context, string) error
 	InsertMigration(context.Context, Migration) error
 	DeleteMigrationByID(context.Context, string) error
@@ -56,7 +56,7 @@ func (r *defaultRepository) CreateMigrationTable(ctx context.Context) error {
 	return err
 }
 
-func (r *defaultRepository) GetAppliedMigrations(ctx context.Context) ([]Migration, error) {
+func (r *defaultRepository) FindAppliedMigrations(ctx context.Context) ([]Migration, error) {
 	const statement = `
 		SELECT
 			id,

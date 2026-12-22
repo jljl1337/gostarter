@@ -37,7 +37,7 @@ type Controller struct {
 	errCh          chan error
 }
 
-func NewController(optionList ...ControllerOption) (*Controller, error) {
+func NewController(options ...ControllerOption) (*Controller, error) {
 	s := &Controller{
 		rootMux: http.NewServeMux(),
 		apiPath: DefaultAPIPath,
@@ -46,7 +46,7 @@ func NewController(optionList ...ControllerOption) (*Controller, error) {
 		errCh:   make(chan error, 1),
 	}
 
-	for _, option := range optionList {
+	for _, option := range options {
 		if err := option(s); err != nil {
 			return nil, fmt.Errorf("failed to apply restful controller option: %w", err)
 		}
@@ -130,22 +130,22 @@ func WithRootHandler(handler http.Handler) ControllerOption {
 	}
 }
 
-func WithRootRouter(routerList ...transport.Router) ControllerOption {
-	var routeList []transport.Route
-	for _, r := range routerList {
-		routeList = append(routeList, r.Route()...)
+func WithRootRouter(routers ...transport.Router) ControllerOption {
+	var routes []transport.Route
+	for _, r := range routers {
+		routes = append(routes, r.Route()...)
 	}
 
-	return WithRootRoute(routeList...)
+	return WithRootRoute(routes...)
 }
 
-func WithRootRoute(routeList ...transport.Route) ControllerOption {
+func WithRootRoute(routes ...transport.Route) ControllerOption {
 	return func(s *Controller) error {
-		if len(routeList) == 0 {
-			log.Warnf("Given root route list is empty, this option is no-op and the root mux will not be populated.")
+		if len(routes) == 0 {
+			log.Warnf("Given routes is empty, this option is no-op and the root mux will not be populated.")
 		}
 
-		for _, handler := range routeList {
+		for _, handler := range routes {
 			s.rootMux.Handle(handler.Pattern, handler.Handler)
 		}
 
@@ -153,17 +153,17 @@ func WithRootRoute(routeList ...transport.Route) ControllerOption {
 	}
 }
 
-func WithRootMiddleware(mwList ...transport.Middleware) ControllerOption {
+func WithRootMiddleware(middlewares ...transport.Middleware) ControllerOption {
 	return func(s *Controller) error {
-		if mwList == nil {
-			log.Warnf("Given root middleware is nil, this option is no-op and the root mux will not be wrapped.")
+		if middlewares == nil {
+			log.Warnf("Given middlewares is nil, this option is no-op and the root mux will not be wrapped.")
 		}
 
-		if len(mwList) == 0 {
-			log.Warnf("Given root middleware list is empty, this option is no-op and the root mux will not be wrapped.")
+		if len(middlewares) == 0 {
+			log.Warnf("Given middlewares is empty, this option is no-op and the root mux will not be wrapped.")
 		}
 
-		s.rootMiddleware = transport.CreateStack(mwList...)
+		s.rootMiddleware = transport.CreateStack(middlewares...)
 		return nil
 	}
 }
@@ -204,22 +204,22 @@ func WithAPIHandler(handler http.Handler) ControllerOption {
 	}
 }
 
-func WithAPIRouter(routerList ...transport.Router) ControllerOption {
-	var routeList []transport.Route
-	for _, r := range routerList {
-		routeList = append(routeList, r.Route()...)
+func WithAPIRouter(routers ...transport.Router) ControllerOption {
+	var routes []transport.Route
+	for _, r := range routers {
+		routes = append(routes, r.Route()...)
 	}
 
-	return WithAPIRoute(routeList...)
+	return WithAPIRoute(routes...)
 }
 
-func WithAPIRoute(routeList ...transport.Route) ControllerOption {
+func WithAPIRoute(routes ...transport.Route) ControllerOption {
 	return func(s *Controller) error {
-		if len(routeList) == 0 {
-			log.Warnf("Given API route list is empty, this option is no-op and the API mux will not be populated.")
+		if len(routes) == 0 {
+			log.Warnf("Given API routes is empty, this option is no-op and the API mux will not be populated.")
 		}
 
-		for _, handler := range routeList {
+		for _, handler := range routes {
 			s.apiMux.Handle(handler.Pattern, handler.Handler)
 		}
 
@@ -228,17 +228,17 @@ func WithAPIRoute(routeList ...transport.Route) ControllerOption {
 }
 
 // WithAPIMiddleware wraps the API handler with the given middleware.
-func WithAPIMiddleware(mwList ...transport.Middleware) ControllerOption {
+func WithAPIMiddleware(middlewares ...transport.Middleware) ControllerOption {
 	return func(s *Controller) error {
-		if mwList == nil {
-			log.Warnf("Given API middleware is nil, this option is no-op and the API mux will not be wrapped.")
+		if middlewares == nil {
+			log.Warnf("Given middlewares is nil, this option is no-op and the API mux will not be wrapped.")
 		}
 
-		if len(mwList) == 0 {
-			log.Warnf("Given API middleware list is empty, this option is no-op and the API mux will not be wrapped.")
+		if len(middlewares) == 0 {
+			log.Warnf("Given middlewares is empty, this option is no-op and the API mux will not be wrapped.")
 		}
 
-		s.apiMiddleware = transport.CreateStack(mwList...)
+		s.apiMiddleware = transport.CreateStack(middlewares...)
 		return nil
 	}
 }

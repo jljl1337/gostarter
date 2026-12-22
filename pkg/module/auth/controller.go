@@ -26,7 +26,7 @@ const (
 )
 
 var (
-	jsonCodeMap = map[*service.Error]string{
+	jsonCodeByError = map[*service.Error]string{
 		ErrUsernameTaken:      "gsUsernameTaken",
 		ErrInvalidCredentials: "gsInvalidCredentials",
 	}
@@ -37,8 +37,8 @@ type csrfTokenResponse struct {
 }
 
 type Controller struct {
-	service     *Service
-	jsonCodeMap map[*service.Error]string
+	service         *Service
+	jsonCodeByError map[*service.Error]string
 
 	sessionCookieName     string
 	sessionCookiePath     string
@@ -51,7 +51,7 @@ type Controller struct {
 func NewController(service *Service) *Controller {
 	return &Controller{
 		service:               service,
-		jsonCodeMap:           jsonCodeMap,
+		jsonCodeByError:       jsonCodeByError,
 		sessionCookieName:     DefaultSessionCookieName,
 		sessionCookiePath:     DefaultSessionCookiePath,
 		sessionCookieSecure:   DefaultSessionCookieSecure,
@@ -71,7 +71,7 @@ func (c *Controller) Route() []transport.Route {
 	authMux.HandleFunc("GET /auth/csrf-token", c.csrfToken)
 
 	accountMux := http.NewServeMux()
-	accountMux.HandleFunc("GET /accounts/me", c.AuthenticateFunc(c.getCurrentAccount))
+	accountMux.HandleFunc("GET /accounts/me", c.AuthenticateFunc(c.findCurrentAccount))
 	accountMux.HandleFunc("PATCH /accounts/me/username", c.AuthenticateFunc(c.updateUsername))
 	accountMux.HandleFunc("PATCH /accounts/me/password", c.AuthenticateFunc(c.updatePassword))
 	accountMux.HandleFunc("DELETE /accounts/me", c.AuthenticateFunc(c.deleteCurrentAccount))
@@ -113,7 +113,7 @@ func (c *Controller) AuthorizeRoleFunc(next http.HandlerFunc, role string) http.
 	}
 
 	check := func(w http.ResponseWriter, r *http.Request) {
-		accountRole := c.GetRoleFromContext(r.Context())
+		accountRole := c.RoleFromContext(r.Context())
 
 		difference, err := c.service.CompareRoles(accountRole, role)
 		if err != nil || difference < 0 {
@@ -133,7 +133,7 @@ func (c *Controller) Authenticate(next http.Handler) http.Handler {
 
 func (c *Controller) AuthenticateFunc(next http.HandlerFunc) http.HandlerFunc {
 	check := func(w http.ResponseWriter, r *http.Request) {
-		account := c.GetAccountFromContext(r.Context())
+		account := c.AccountFromContext(r.Context())
 
 		if account == nil {
 			transport.WriteMessagef(w, http.StatusUnauthorized, "Unauthorized")
@@ -181,8 +181,8 @@ func (c *Controller) VerifySessionFunc(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (c *Controller) GetAccountIDFromContext(ctx context.Context) string {
-	account := c.GetAccountFromContext(ctx)
+func (c *Controller) AccountIDFromContext(ctx context.Context) string {
+	account := c.AccountFromContext(ctx)
 	if account == nil {
 		return ""
 	}
@@ -190,8 +190,8 @@ func (c *Controller) GetAccountIDFromContext(ctx context.Context) string {
 	return account.ID
 }
 
-func (c *Controller) GetUsernameFromContext(ctx context.Context) string {
-	account := c.GetAccountFromContext(ctx)
+func (c *Controller) UsernameFromContext(ctx context.Context) string {
+	account := c.AccountFromContext(ctx)
 	if account == nil {
 		return ""
 	}
@@ -199,8 +199,8 @@ func (c *Controller) GetUsernameFromContext(ctx context.Context) string {
 	return account.Username
 }
 
-func (c *Controller) GetRoleFromContext(ctx context.Context) string {
-	account := c.GetAccountFromContext(ctx)
+func (c *Controller) RoleFromContext(ctx context.Context) string {
+	account := c.AccountFromContext(ctx)
 	if account == nil {
 		return ""
 	}
@@ -208,7 +208,7 @@ func (c *Controller) GetRoleFromContext(ctx context.Context) string {
 	return account.Role
 }
 
-func (c *Controller) GetAccountFromContext(ctx context.Context) *Account {
+func (c *Controller) AccountFromContext(ctx context.Context) *Account {
 	account, ok := ctx.Value(accountKey{}).(*Account)
 	if !ok {
 		return nil
@@ -217,8 +217,8 @@ func (c *Controller) GetAccountFromContext(ctx context.Context) *Account {
 	return account
 }
 
-func (c *Controller) GetSessionIDFromContext(ctx context.Context) string {
-	session := c.GetSessionFromContext(ctx)
+func (c *Controller) SessionIDFromContext(ctx context.Context) string {
+	session := c.SessionFromContext(ctx)
 	if session == nil {
 		return ""
 	}
@@ -226,7 +226,7 @@ func (c *Controller) GetSessionIDFromContext(ctx context.Context) string {
 	return session.ID
 }
 
-func (c *Controller) GetSessionFromContext(ctx context.Context) *Session {
+func (c *Controller) SessionFromContext(ctx context.Context) *Session {
 	session, ok := ctx.Value(sessionKey{}).(*Session)
 	if !ok {
 		return nil
@@ -351,7 +351,7 @@ func (c *Controller) signOut(w http.ResponseWriter, r *http.Request) {
 func (c *Controller) signOutAll(w http.ResponseWriter, r *http.Request) {
 	// Process the request
 	ctx := r.Context()
-	accountID := c.GetAccountIDFromContext(ctx)
+	accountID := c.AccountIDFromContext(ctx)
 	if accountID == "" {
 		transport.WriteInternalErrorf(w, "failed to get account ID from context")
 		return
@@ -377,7 +377,7 @@ func (c *Controller) csrfToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Process the request
-	CSRFToken, err := c.service.GetCSRFToken(r.Context(), sessionToken.Value)
+	CSRFToken, err := c.service.FindCSRFToken(r.Context(), sessionToken.Value)
 	if err != nil {
 		c.writeServiceError(w, err)
 		return
@@ -389,9 +389,9 @@ func (c *Controller) csrfToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (c *Controller) getCurrentAccount(w http.ResponseWriter, r *http.Request) {
+func (c *Controller) findCurrentAccount(w http.ResponseWriter, r *http.Request) {
 	// Process the request
-	account := c.GetAccountFromContext(r.Context())
+	account := c.AccountFromContext(r.Context())
 	if account == nil {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 		return
@@ -416,7 +416,7 @@ func (c *Controller) updateUsername(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Process the request
-	account := c.GetAccountFromContext(r.Context())
+	account := c.AccountFromContext(r.Context())
 	if account == nil {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 		return
@@ -447,7 +447,7 @@ func (c *Controller) updatePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Process the request
-	account := c.GetAccountFromContext(r.Context())
+	account := c.AccountFromContext(r.Context())
 	if account == nil {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 		return
@@ -464,7 +464,7 @@ func (c *Controller) updatePassword(w http.ResponseWriter, r *http.Request) {
 
 func (c *Controller) deleteCurrentAccount(w http.ResponseWriter, r *http.Request) {
 	// Process the request
-	account := c.GetAccountFromContext(r.Context())
+	account := c.AccountFromContext(r.Context())
 	if account == nil {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 		return
@@ -482,7 +482,7 @@ func (c *Controller) deleteCurrentAccount(w http.ResponseWriter, r *http.Request
 }
 
 func (c *Controller) writeServiceError(w http.ResponseWriter, err error) {
-	transport.WriteServiceError(w, c.jsonCodeMap, err)
+	transport.WriteServiceError(w, c.jsonCodeByError, err)
 }
 
 func (c *Controller) newActiveSessionCookie(sessionToken string) *http.Cookie {

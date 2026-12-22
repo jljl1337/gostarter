@@ -58,28 +58,28 @@ func WithGracefulShutdownTimeout(d time.Duration) Option {
 }
 
 type Server struct {
-	lifecycleList           []Lifecycle
+	lifecycles              []Lifecycle
 	gracefulShutdownTimeout time.Duration
 	stopOnce                sync.Once
 }
 
 // NewServer creates a server that starts lifecycles in the given order and
 // stops them in reverse order.
-func NewServer(lifecycleList []Lifecycle, optionList ...Option) (*Server, error) {
-	if lifecycleList == nil {
-		return nil, fmt.Errorf("lifecycle list cannot be nil")
+func NewServer(lifecycles []Lifecycle, options ...Option) (*Server, error) {
+	if lifecycles == nil {
+		return nil, fmt.Errorf("lifecycles cannot be nil")
 	}
 
-	if len(lifecycleList) == 0 {
-		return nil, fmt.Errorf("lifecycle list cannot be empty")
+	if len(lifecycles) == 0 {
+		return nil, fmt.Errorf("lifecycles cannot be empty")
 	}
 
 	s := &Server{
-		lifecycleList:           lifecycleList,
+		lifecycles:              lifecycles,
 		gracefulShutdownTimeout: DefaultGracefulShutdownTimeout,
 	}
 
-	for _, option := range optionList {
+	for _, option := range options {
 		if err := option(s); err != nil {
 			return nil, fmt.Errorf("failed to apply server option: %w", err)
 		}
@@ -109,7 +109,7 @@ func (s *Server) Start() error {
 	}()
 
 	// 1. Start lifecycles in order.
-	for i, lc := range s.lifecycleList {
+	for i, lc := range s.lifecycles {
 		// A signal may have arrived while the previous lifecycle was starting.
 		// This one hasn't started, so roll back from the previous one.
 		if err := sigCtx.Err(); err != nil {
@@ -157,7 +157,7 @@ func (s *Server) Start() error {
 func (s *Server) Stop() error {
 	var err error
 	s.stopOnce.Do(func() {
-		err = s.rollback(len(s.lifecycleList) - 1)
+		err = s.rollback(len(s.lifecycles) - 1)
 	})
 	return err
 }
@@ -168,7 +168,7 @@ func (s *Server) watchFailures() (<-chan error, func()) {
 	failCh := make(chan error, 1)
 	done := make(chan struct{})
 
-	for _, lc := range s.lifecycleList {
+	for _, lc := range s.lifecycles {
 		f, ok := lc.(Failable)
 		if !ok {
 			continue
@@ -205,7 +205,7 @@ func (s *Server) rollback(from int) error {
 func (s *Server) stopLifecycles(ctx context.Context, from int) error {
 	var errs []error
 	for i := from; i >= 0; i-- {
-		lc := s.lifecycleList[i]
+		lc := s.lifecycles[i]
 		log.Infof("Stopping lifecycle %q", lc.Name())
 
 		if err := lc.Stop(ctx); err != nil {

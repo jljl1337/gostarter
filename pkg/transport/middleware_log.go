@@ -21,15 +21,15 @@ func (rw *responseWriter) WriteHeader(code int) {
 }
 
 // Logging middleware logs all requests
-func Logging(skipPathList ...string) Middleware {
-	skipPathMap := make(map[string]struct{})
-	for _, path := range skipPathList {
-		skipPathMap[path] = struct{}{}
+func Logging(skipPaths ...string) Middleware {
+	skipPathSet := make(map[string]bool)
+	for _, path := range skipPaths {
+		skipPathSet[path] = true
 	}
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, skip := skipPathMap[r.URL.Path]; skip {
+			if skipPathSet[r.URL.Path] {
 				next.ServeHTTP(w, r)
 				return
 			}

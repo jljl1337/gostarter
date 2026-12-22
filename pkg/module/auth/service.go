@@ -66,9 +66,9 @@ type Service struct {
 	passwordRegex  *regexp.Regexp
 	hashingManager *crypto.HashingManager
 
-	roleLevelMap map[string]int
-	topRole      string
-	bottomRole   string
+	roleLevelByName map[string]int
+	topRole         string
+	bottomRole      string
 
 	sessionTokenLength  int
 	sessionTokenCharset string
@@ -82,7 +82,7 @@ type Service struct {
 }
 
 // NewService returns [*Service] with the given [*repository.Database]
-func NewService(db *repository.Database, optionList ...ServiceOption) (*Service, error) {
+func NewService(db *repository.Database, options ...ServiceOption) (*Service, error) {
 	usernameRegex, err := regexp.Compile(DefaultUsernameRegex)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compile default username regex: %w", err)
@@ -106,8 +106,8 @@ func NewService(db *repository.Database, optionList ...ServiceOption) (*Service,
 		return nil, fmt.Errorf("failed to create hashing manager: %w", err)
 	}
 
-	roleLevelMap := make(map[string]int)
-	roleLevelMap[DefaultUserRole] = 1
+	roleLevelByName := make(map[string]int)
+	roleLevelByName[DefaultUserRole] = 1
 
 	service := &Service{
 		db:                         db,
@@ -117,7 +117,7 @@ func NewService(db *repository.Database, optionList ...ServiceOption) (*Service,
 		usernameRegex:              usernameRegex,
 		passwordRegex:              passwordRegex,
 		hashingManager:             hashingManager,
-		roleLevelMap:               roleLevelMap,
+		roleLevelByName:            roleLevelByName,
 		topRole:                    DefaultUserRole,
 		bottomRole:                 DefaultUserRole,
 		sessionTokenLength:         DefaultSessionTokenLength,
@@ -129,7 +129,7 @@ func NewService(db *repository.Database, optionList ...ServiceOption) (*Service,
 		csrfTokenCharset:           DefaultCSRFTokenCharset,
 	}
 
-	for _, option := range optionList {
+	for _, option := range options {
 		if err := option(service); err != nil {
 			return nil, fmt.Errorf("failed to apply auth service option: %w", err)
 		}
@@ -142,55 +142,55 @@ func NewService(db *repository.Database, optionList ...ServiceOption) (*Service,
 
 type ServiceOption func(*Service) error
 
-func WithRole(roleList ...string) ServiceOption {
+func WithRole(roles ...string) ServiceOption {
 	return func(s *Service) error {
-		if len(roleList) == 0 {
-			log.Warnf("Given role list is empty, this option is no-op and the default role %s will be used.", DefaultUserRole)
+		if len(roles) == 0 {
+			log.Warnf("Given roles is empty, this option is no-op and the default role %s will be used.", DefaultUserRole)
 			return nil
 		}
 
-		s.roleLevelMap = make(map[string]int)
+		s.roleLevelByName = make(map[string]int)
 
-		roleCount := len(roleList)
-		for i, role := range roleList {
-			s.roleLevelMap[role] = roleCount - i
+		roleCount := len(roles)
+		for i, role := range roles {
+			s.roleLevelByName[role] = roleCount - i
 		}
 
-		s.topRole = roleList[0]
-		s.bottomRole = roleList[roleCount-1]
+		s.topRole = roles[0]
+		s.bottomRole = roles[roleCount-1]
 
 		return nil
 	}
 }
 
-func (s *Service) GetAllAccount(ctx context.Context) ([]Account, error) {
+func (s *Service) FindAllAccounts(ctx context.Context) ([]Account, error) {
 	repo, err := s.newRepository(s.db)
 	if err != nil {
 		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	accountList, err := repo.GetAllAccount(ctx)
+	accounts, err := repo.FindAllAccounts(ctx)
 	if err != nil {
-		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get all accounts: %w", err)
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to find all accounts: %w", err)
 	}
 
-	publicAccountList := make([]Account, len(accountList))
-	for i, account := range accountList {
-		publicAccountList[i] = account.ToPublic()
+	publicAccounts := make([]Account, len(accounts))
+	for i, account := range accounts {
+		publicAccounts[i] = account.ToPublic()
 	}
 
-	return publicAccountList, nil
+	return publicAccounts, nil
 }
 
-func (s *Service) GetAccountByID(ctx context.Context, accountID string) (*Account, error) {
+func (s *Service) FindAccountByID(ctx context.Context, accountID string) (*Account, error) {
 	repo, err := s.newRepository(s.db)
 	if err != nil {
 		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	account, err := repo.GetAccountByID(ctx, accountID)
+	account, err := repo.FindAccountByID(ctx, accountID)
 	if err != nil {
-		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to get account by ID: %w", err)
+		return nil, service.NewErrorf(service.ErrTypeInternal, "failed to find account by ID: %w", err)
 	}
 
 	if account == nil {
@@ -224,9 +224,9 @@ func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken str
 		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	session, err := readRepo.GetSessionByToken(ctx, sessionToken)
+	session, err := readRepo.FindSessionByToken(ctx, sessionToken)
 	if err != nil {
-		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to get session by token: %w", err)
+		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to find session by token: %w", err)
 	}
 
 	if session == nil {
@@ -271,9 +271,9 @@ func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken str
 		}
 	}
 
-	account, err := readRepo.GetAccountByID(ctx, *session.AccountID)
+	account, err := readRepo.FindAccountByID(ctx, *session.AccountID)
 	if err != nil {
-		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to get account by ID: %w", err)
+		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to find account by ID: %w", err)
 	}
 
 	if account == nil {
@@ -306,9 +306,9 @@ func (s *Service) SignUp(ctx context.Context, username, password string) error {
 	}
 	defer rollback()
 
-	user, err := repo.GetAccountByUsername(ctx, username)
+	user, err := repo.FindAccountByUsername(ctx, username)
 	if err != nil {
-		return service.NewErrorf(service.ErrTypeInternal, "failed to get user by username: %w", err)
+		return service.NewErrorf(service.ErrTypeInternal, "failed to find user by username: %w", err)
 	}
 
 	if user != nil {
@@ -324,14 +324,14 @@ func (s *Service) SignUp(ctx context.Context, username, password string) error {
 
 	// The very first account is promoted to the top role, so a fresh install
 	// always ends up with a top role account.
-	topRoleCount, err := repo.GetAccountCountByRole(ctx, s.GetTopRole())
+	topRoleCount, err := repo.FindAccountCountByRole(ctx, s.TopRole())
 	if err != nil {
 		return service.NewErrorf(service.ErrTypeInternal, "failed to get top role account count: %w", err)
 	}
 
-	accountRole := s.GetBottomRole()
+	accountRole := s.BottomRole()
 	if topRoleCount < 1 {
-		accountRole = s.GetTopRole()
+		accountRole = s.TopRole()
 	}
 
 	if err = repo.CreateAccount(ctx, account{
@@ -407,10 +407,10 @@ func (s *Service) SignIn(ctx context.Context, arg SignInParams) (string, string,
 	defer rollback()
 
 	// Validate pre-session
-	preSession, err := repo.GetSessionByToken(ctx, arg.PreSessionToken)
+	preSession, err := repo.FindSessionByToken(ctx, arg.PreSessionToken)
 
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to get pre-session: %w", err)
+		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to find pre-session by token: %w", err)
 	}
 
 	if preSession == nil {
@@ -437,9 +437,9 @@ func (s *Service) SignIn(ctx context.Context, arg SignInParams) (string, string,
 	}
 
 	// Validate credentials
-	account, err := repo.GetAccountByUsername(ctx, arg.Username)
+	account, err := repo.FindAccountByUsername(ctx, arg.Username)
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to get account by username: %w", err)
+		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to find account by username: %w", err)
 	}
 
 	if account == nil {
@@ -557,16 +557,16 @@ func (s *Service) SignOutAllSession(ctx context.Context, accountID string) error
 	return nil
 }
 
-func (s *Service) GetCSRFToken(ctx context.Context, sessionToken string) (string, error) {
+func (s *Service) FindCSRFToken(ctx context.Context, sessionToken string) (string, error) {
 	repo, err := s.newRepository(s.db)
 	if err != nil {
 		return "", service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	session, err := repo.GetSessionByToken(ctx, sessionToken)
+	session, err := repo.FindSessionByToken(ctx, sessionToken)
 
 	if err != nil {
-		return "", service.NewErrorf(service.ErrTypeInternal, "failed to get session: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to find session by token: %w", err)
 	}
 
 	if session == nil {
@@ -599,9 +599,9 @@ func (s *Service) UpdateUsername(ctx context.Context, account Account, newUserna
 	defer rollback()
 
 	// Check if new username is the same as the old one or already taken
-	accountWithNewUsername, err := repo.GetAccountByUsername(ctx, newUsername)
+	accountWithNewUsername, err := repo.FindAccountByUsername(ctx, newUsername)
 	if err != nil {
-		return service.NewErrorf(service.ErrTypeInternal, "failed to get account: %w", err)
+		return service.NewErrorf(service.ErrTypeInternal, "failed to find account by username: %w", err)
 	}
 
 	if accountWithNewUsername != nil {
@@ -634,9 +634,9 @@ func (s *Service) UpdatePasswordByID(ctx context.Context, accountID, oldPassword
 		return service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
 	}
 
-	account, err := repo.GetAccountByID(ctx, accountID)
+	account, err := repo.FindAccountByID(ctx, accountID)
 	if err != nil {
-		return service.NewErrorf(service.ErrTypeInternal, "failed to get account by ID: %w", err)
+		return service.NewErrorf(service.ErrTypeInternal, "failed to find account by ID: %w", err)
 	}
 
 	if account == nil {
@@ -786,22 +786,22 @@ func (s *Service) DeleteExpiredSessions(ctx context.Context) (int64, error) {
 
 // HasMultipleRoles checks if there are more than one role.
 func (s *Service) HasMultipleRoles() bool {
-	return len(s.roleLevelMap) > 1
+	return len(s.roleLevelByName) > 1
 }
 
-// GetTopRole returns the role with the highest level.
-func (s *Service) GetTopRole() string {
+// TopRole returns the role with the highest level.
+func (s *Service) TopRole() string {
 	return s.topRole
 }
 
-// GetBottomRole returns the role with the lowest level.
-func (s *Service) GetBottomRole() string {
+// BottomRole returns the role with the lowest level.
+func (s *Service) BottomRole() string {
 	return s.bottomRole
 }
 
 // HasRole checks if a role exists.
 func (s *Service) HasRole(role string) bool {
-	_, exists := s.roleLevelMap[role]
+	_, exists := s.roleLevelByName[role]
 	return exists
 }
 
@@ -816,5 +816,5 @@ func (s *Service) CompareRoles(role1, role2 string) (int, error) {
 	if !s.HasRole(role1) || !s.HasRole(role2) {
 		return 0, fmt.Errorf("one or both roles not found")
 	}
-	return s.roleLevelMap[role1] - s.roleLevelMap[role2], nil
+	return s.roleLevelByName[role1] - s.roleLevelByName[role2], nil
 }

@@ -11,7 +11,7 @@ import (
 
 type AuthController interface {
 	AuthorizeRoleByPathFunc(next http.HandlerFunc) http.HandlerFunc
-	GetAccountFromContext(ctx context.Context) *auth.Account
+	AccountFromContext(ctx context.Context) *auth.Account
 }
 
 type Controller struct {
@@ -28,14 +28,14 @@ func NewController(service *Service, authController AuthController) *Controller 
 
 func (c *Controller) Route() []transport.Route {
 	return []transport.Route{
-		{Pattern: "GET /moderator/accounts", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.getAccounts))},
+		{Pattern: "GET /moderator/accounts", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.findAccounts))},
 		{Pattern: "PATCH /owner/accounts/{id}/role", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.updateAccountRoleByID))},
 		{Pattern: "DELETE /moderator/accounts/{id}", Handler: http.HandlerFunc(c.authController.AuthorizeRoleByPathFunc(c.deleteAccountByID))},
 	}
 }
 
-func (c *Controller) getAccounts(w http.ResponseWriter, r *http.Request) {
-	accounts, err := c.service.getAllAccount(r.Context())
+func (c *Controller) findAccounts(w http.ResponseWriter, r *http.Request) {
+	accounts, err := c.service.findAllAccounts(r.Context())
 	if err != nil {
 		c.writeServiceError(w, err)
 		return
@@ -51,7 +51,7 @@ func (c *Controller) updateAccountRoleByID(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	account := c.authController.GetAccountFromContext(r.Context())
+	account := c.authController.AccountFromContext(r.Context())
 	if account == nil {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 		return
@@ -80,7 +80,7 @@ func (c *Controller) deleteAccountByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	account := c.authController.GetAccountFromContext(r.Context())
+	account := c.authController.AccountFromContext(r.Context())
 	if account == nil {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 	}
