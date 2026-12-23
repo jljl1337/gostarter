@@ -7,12 +7,21 @@ import (
 	"github.com/go-co-op/gocron/v2"
 )
 
+type RescheduleMode int
+
+const (
+	RescheduleModeSkip RescheduleMode = iota
+	RescheduleModeWait
+	RescheduleModeStart
+)
+
 type Job struct {
-	name        string
-	definition  gocron.JobDefinition
-	task        func(context.Context) error
-	maxAttempts int
-	baseBackoff time.Duration
+	name           string
+	definition     gocron.JobDefinition
+	task           func(context.Context) error
+	maxAttempts    int
+	baseBackoff    time.Duration
+	rescheduleMode RescheduleMode
 }
 
 type CronSchedule struct {
@@ -41,6 +50,15 @@ func WithMaxAttempts(n int) JobOption {
 func WithBaseBackoff(d time.Duration) JobOption {
 	return func(job *Job) error {
 		job.baseBackoff = d
+		return nil
+	}
+}
+
+// WithRescheduleMode sets what happens when the job is triggered while a
+// previous run is still in progress.
+func WithRescheduleMode(mode RescheduleMode) JobOption {
+	return func(job *Job) error {
+		job.rescheduleMode = mode
 		return nil
 	}
 }

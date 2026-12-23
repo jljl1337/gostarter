@@ -41,10 +41,11 @@ func (s *Service) AddJob(name string, task func(context.Context) error, options 
 	}
 
 	job := &Job{
-		name:        name,
-		task:        task,
-		maxAttempts: DefaultMaxAttempts,
-		baseBackoff: DefaultBaseBackoff,
+		name:           name,
+		task:           task,
+		maxAttempts:    DefaultMaxAttempts,
+		baseBackoff:    DefaultBaseBackoff,
+		rescheduleMode: RescheduleModeSkip,
 	}
 
 	for _, option := range options {
@@ -61,12 +62,24 @@ func (s *Service) AddJob(name string, task func(context.Context) error, options 
 		job.baseBackoff = DefaultBaseBackoff
 	}
 
+	schedulerOptions := make([]gocron.JobOption, 0, 1)
+	switch job.rescheduleMode {
+	case RescheduleModeSkip:
+		schedulerOptions = append(schedulerOptions, gocron.WithSingletonMode(gocron.LimitModeReschedule))
+	case RescheduleModeWait:
+		schedulerOptions = append(schedulerOptions, gocron.WithSingletonMode(gocron.LimitModeWait))
+	case RescheduleModeStart:
+		// No singleton mode: overlapping runs start immediately.
+	default:
+		return fmt.Errorf("invalid reschedule mode: %d", job.rescheduleMode)
+	}
+
 	_, err := s.scheduler.NewJob(
 		job.definition,
 		gocron.NewTask(func(ctx context.Context) error {
 			return s.process(ctx, job)
 		}),
-		gocron.WithSingletonMode(gocron.LimitModeReschedule),
+		schedulerOptions...,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to add cron job: %w", err)
