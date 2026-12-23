@@ -30,8 +30,9 @@ If you are building a backend with millions of concurrent users, avoid using
 this Go module in production workflow without any thorough stress test.
 
 When you are developing prototype or facing requirements that change very
-frequently, as this package only provides handy utilities to serve a Restful
-API, the frontend has to connect to the server by itself.
+frequently, the frontend development can be the bottleneck, as this package
+only provides handy utilities to serve a Restful API, the frontend has to
+connect to the server by itself.
 
 gostarter is very, very far from perfect, and is just a personal project with
 very limited resources, so please be aware of the shortcomings before using it.
