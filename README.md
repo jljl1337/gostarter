@@ -14,7 +14,7 @@
 - Configurable with sane defaults, minimizing boilerplate code without 
   sacrificing flexibility.
 - Compatible with SQLite and PostgreSQL, and can be extended to support many
-  more.
+  more SQL databases.
 
 ## What is gostarter?
 
