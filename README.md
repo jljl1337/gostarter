@@ -1,9 +1,11 @@
+<div align="center">
 # gostarter
 
 [![Go Reference](https://img.shields.io/badge/reference-blue?style=for-the-badge&logo=go&labelColor=grey)](https://pkg.go.dev/github.com/jljl1337/gostarter)
+</div>
 
 - Batteries included, offers cron jobs, queue and more.
-- Additive, only adds components you need, from a single cron job to a full
+- Additive, only use components you need, from a single cron job to a full
   stack application.
 - Configurable with sane defaults, minimizing boilerplate code without 
   sacrificing flexibility.
