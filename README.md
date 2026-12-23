@@ -3,6 +3,8 @@
 # gostarter
 
 [![Go Reference](https://img.shields.io/badge/reference-blue?style=for-the-badge&logo=go&labelColor=grey)](https://pkg.go.dev/github.com/jljl1337/gostarter)
+[![License](https://img.shields.io/github/license/jljl1337/gostarter?style=for-the-badge)](https://github.com/jljl1337/gostarter/blob/main/LICENSE)
+
 
 </div>
 
