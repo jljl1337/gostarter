@@ -20,7 +20,7 @@
 
 gostarter is a Go module aiming to provide useful components to create an easy
 to manage monolith backend server, it aims to accelerate the backend
-development providing some very commonly used components.
+development by providing some very commonly used components.
 
 See [demo](./example/full) for a full stack application example.
 
