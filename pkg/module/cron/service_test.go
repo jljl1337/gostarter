@@ -110,3 +110,39 @@ func TestAddJobValidatesName(t *testing.T) {
 		t.Fatal("expected an error for empty job name")
 	}
 }
+
+func TestWithRescheduleMode(t *testing.T) {
+	tests := []struct {
+		name string
+		mode RescheduleMode
+	}{
+		{name: "skip", mode: RescheduleModeSkip},
+		{name: "wait", mode: RescheduleModeWait},
+		{name: "start", mode: RescheduleModeStart},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := &Job{}
+			if err := WithRescheduleMode(tt.mode)(job); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if job.rescheduleMode != tt.mode {
+				t.Fatalf("expected mode %d, got %d", tt.mode, job.rescheduleMode)
+			}
+		})
+	}
+}
+
+func TestAddJobRejectsInvalidRescheduleMode(t *testing.T) {
+	err := (&Service{}).AddJob(
+		"invalid-mode",
+		func(ctx context.Context) error {
+			return nil
+		},
+		WithRescheduleMode(RescheduleMode(99)),
+	)
+	if err == nil {
+		t.Fatal("expected an error for invalid reschedule mode")
+	}
+}
