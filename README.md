@@ -14,7 +14,11 @@
 - Compatible with SQLite and PostgreSQL, and can be extended to support many
   more.
 
-## Demo
+## What is gostarter?
+
+gostarter is a Go module aiming to provide useful components to create an easy
+to manage monolith backend server, it aims to accelerate the backend
+development providing some very commonly used components.
 
 See [demo](./example/full) for a full stack application example.
 
