@@ -1,19 +1,19 @@
 # gostarter
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/jljl1337/gostarter.svg)](https://pkg.go.dev/github.com/jljl1337/gostarter)
+[Go Reference](https://img.shields.io/badge/reference-blue?style=for-the-badge&logo=go&labelColor=grey&link=https%3A%2F%2Fpkg.go.dev%2Fgithub.com%2Fjljl1337%2Fgostarter
+)
 
-- Batteries included, offers cron jobs, backups and more.
-- Configurable, either full on setup, or table only, or even build from scratch.
-- Infrastructure independent, from one binary for each sidecar to one binary for
-  the entire backend.
-- Compatible with SQLite and PostgreSQL.
+- Batteries included, offers cron jobs, queue and more.
+- Additive, only adds components you need, from a single cron job to a full
+  stack application.
+- Configurable with sane defaults, minimizing boilerplate code without 
+  sacrificing flexibility.
+- Compatible with SQLite and PostgreSQL, and can be extended to support many
+  more.
 
-## What is gostarter?
+## Demo
 
-gostarter is a package aiming to provide useful components to create an easy to
-manage monolith backend server, while still being possible to configured to act
-as just a API server or a sidecar application if you want to separate your
-backend into numerous processes or servers.
+See [demo](./example/full) for a full stack application example.
 
 ## When not to use gostarter?
 
