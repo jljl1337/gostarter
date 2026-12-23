@@ -1,6 +1,6 @@
 # gostarter
 
-[Go Reference](https://img.shields.io/badge/reference-blue?style=for-the-badge&logo=go&labelColor=grey&link=https%3A%2F%2Fpkg.go.dev%2Fgithub.com%2Fjljl1337%2Fgostarter
+![Go Reference](https://img.shields.io/badge/reference-blue?style=for-the-badge&logo=go&labelColor=grey&link=https%3A%2F%2Fpkg.go.dev%2Fgithub.com%2Fjljl1337%2Fgostarter
 )
 
 - Batteries included, offers cron jobs, queue and more.
