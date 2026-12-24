@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	migrationDir := flag.String("dir", "internal/sql/migration", "migration directory")
+	migrationDir := flag.String("dir", "internal/sql", "migration directory")
 	migrationName := flag.String("name", "", "migration name")
 	flag.Parse()
 
@@ -23,8 +23,8 @@ func main() {
 	timestamp := generator.NowISO8601Number()
 
 	// Create migration file paths
-	migrationUpFile := filepath.Join(*migrationDir, fmt.Sprintf("%s-%s.up.sql", timestamp, *migrationName))
-	migrationDownFile := filepath.Join(*migrationDir, fmt.Sprintf("%s-%s.down.sql", timestamp, *migrationName))
+	migrationUpFile := filepath.Join(*migrationDir, fmt.Sprintf("%s_%s.up.sql", timestamp, *migrationName))
+	migrationDownFile := filepath.Join(*migrationDir, fmt.Sprintf("%s_%s.down.sql", timestamp, *migrationName))
 
 	// Ensure the directory exists
 	dir := filepath.Dir(migrationUpFile)
