@@ -38,6 +38,22 @@ func WithCronSchedule(cronSchedule CronSchedule) JobOption {
 	}
 }
 
+// WithDuration schedules the job at a fixed interval.
+func WithDuration(d time.Duration) JobOption {
+	return func(job *Job) error {
+		job.definition = gocron.DurationJob(d)
+		return nil
+	}
+}
+
+// WithRandomDuration schedules the job at a random interval between min and max.
+func WithRandomDuration(min, max time.Duration) JobOption {
+	return func(job *Job) error {
+		job.definition = gocron.DurationRandomJob(min, max)
+		return nil
+	}
+}
+
 // WithMaxAttempts sets the total number of attempts (first run included).
 func WithMaxAttempts(n int) JobOption {
 	return func(job *Job) error {

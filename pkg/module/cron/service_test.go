@@ -146,3 +146,40 @@ func TestAddJobRejectsInvalidRescheduleMode(t *testing.T) {
 		t.Fatal("expected an error for invalid reschedule mode")
 	}
 }
+
+func TestDurationOptions(t *testing.T) {
+	job := &Job{}
+	if err := WithDuration(time.Second)(job); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if job.definition == nil {
+		t.Fatal("expected duration definition to be set")
+	}
+
+	job = &Job{}
+	if err := WithRandomDuration(time.Second, 2*time.Second)(job); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if job.definition == nil {
+		t.Fatal("expected random duration definition to be set")
+	}
+}
+
+func TestAddJobRejectsInvalidDuration(t *testing.T) {
+	noop := func(ctx context.Context) error {
+		return nil
+	}
+
+	s, err := NewService()
+	if err != nil {
+		t.Fatalf("failed to create service: %v", err)
+	}
+
+	if err := s.AddJob("invalid-duration", noop, WithDuration(0)); err == nil {
+		t.Fatal("expected an error for zero duration")
+	}
+
+	if err := s.AddJob("invalid-random-duration", noop, WithRandomDuration(time.Second, time.Second)); err == nil {
+		t.Fatal("expected an error for invalid random duration range")
+	}
+}
