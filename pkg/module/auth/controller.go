@@ -27,8 +27,8 @@ const (
 
 var (
 	jsonCodeByError = map[*service.Error]string{
-		ErrUsernameTaken:      "gsUsernameTaken",
-		ErrInvalidCredentials: "gsInvalidCredentials",
+		ErrUsernameTaken:      "auth.username_taken",
+		ErrInvalidCredentials: "auth.invalid_credentials",
 	}
 )
 

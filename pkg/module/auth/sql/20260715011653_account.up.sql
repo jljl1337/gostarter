@@ -1,4 +1,4 @@
-CREATE TABLE gs_account (
+CREATE TABLE account (
     id TEXT NOT NULL,
     username TEXT NOT NULL,
     password_hash TEXT NOT NULL,
@@ -10,4 +10,4 @@ CREATE TABLE gs_account (
     UNIQUE (username)
 );
 
-CREATE INDEX idx_gs_account_username ON gs_account(username);
+CREATE INDEX idx_account_username ON account(username);

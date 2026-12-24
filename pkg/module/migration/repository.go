@@ -18,11 +18,24 @@ type Migration struct {
 type NewRepositoryTx func(context.Context, *repository.Database, *sql.TxOptions) (Repository, repository.RollbackFunc, repository.CommitFunc, error)
 
 type Repository interface {
+	// CreateMigrationTable creates the migration table if it does not exist.
 	CreateMigrationTable(context.Context) error
-	FindAppliedMigrations(context.Context) ([]Migration, error)
-	RunStatement(context.Context, string) error
+
+	// InsertMigration persists a new migration record into the migration
+	// table.
 	InsertMigration(context.Context, Migration) error
+
+	// FindAppliedMigrations retrieves all applied migrations from the
+	// migration table, ordered by their IDs in ascending order.
+	FindAppliedMigrations(context.Context) ([]Migration, error)
+
+	// DeleteMigrationByID removes a migration record from the migration table
+	// based on its ID.
 	DeleteMigrationByID(context.Context, string) error
+
+	// RunStatement executes a given SQL statement within the context of the
+	// current transaction.
+	RunStatement(context.Context, string) error
 }
 
 type defaultRepository struct {
@@ -44,7 +57,7 @@ func newDefaultRepositoryTx(ctx context.Context, db *repository.Database, opts *
 
 func (r *defaultRepository) CreateMigrationTable(ctx context.Context) error {
 	const statement = `
-		CREATE TABLE IF NOT EXISTS gs_migration (
+		CREATE TABLE IF NOT EXISTS migration (
 			id TEXT PRIMARY KEY,
 			up_statement TEXT NOT NULL,
 			down_statement TEXT NOT NULL,
@@ -56,33 +69,9 @@ func (r *defaultRepository) CreateMigrationTable(ctx context.Context) error {
 	return err
 }
 
-func (r *defaultRepository) FindAppliedMigrations(ctx context.Context) ([]Migration, error) {
-	const statement = `
-		SELECT
-			id,
-			up_statement,
-			down_statement,
-			executed_at
-		FROM
-			gs_migration
-		ORDER BY
-			id ASC;
-	`
-
-	items := []Migration{}
-	err := r.queryer.SelectContext(ctx, &items, statement)
-
-	return items, err
-}
-
-func (r *defaultRepository) RunStatement(ctx context.Context, statement string) error {
-	_, err := r.queryer.ExecContext(ctx, statement)
-	return err
-}
-
 func (r *defaultRepository) InsertMigration(ctx context.Context, migration Migration) error {
 	const statement = `
-		INSERT INTO gs_migration (
+		INSERT INTO migration (
 			id,
 			up_statement,
 			down_statement,
@@ -98,10 +87,29 @@ func (r *defaultRepository) InsertMigration(ctx context.Context, migration Migra
 	return r.queryer.NamedExecOneRowContext(ctx, statement, migration)
 }
 
+func (r *defaultRepository) FindAppliedMigrations(ctx context.Context) ([]Migration, error) {
+	const statement = `
+		SELECT
+			id,
+			up_statement,
+			down_statement,
+			executed_at
+		FROM
+			migration
+		ORDER BY
+			id ASC;
+	`
+
+	items := []Migration{}
+	err := r.queryer.SelectContext(ctx, &items, statement)
+
+	return items, err
+}
+
 func (r *defaultRepository) DeleteMigrationByID(ctx context.Context, id string) error {
 	const statement = `
 		DELETE FROM
-			gs_migration
+			migration
 		WHERE
 			id = :id;
 	`
@@ -111,4 +119,9 @@ func (r *defaultRepository) DeleteMigrationByID(ctx context.Context, id string) 
 	}
 
 	return r.queryer.NamedExecOneRowContext(ctx, statement, deleteMigrationByIDParams{ID: id})
+}
+
+func (r *defaultRepository) RunStatement(ctx context.Context, statement string) error {
+	_, err := r.queryer.ExecContext(ctx, statement)
+	return err
 }
