@@ -1,4 +1,4 @@
-CREATE TABLE gs_queue_task (
+CREATE TABLE queue_task (
     id TEXT NOT NULL,
     lane TEXT NOT NULL,
     payload TEXT NOT NULL,

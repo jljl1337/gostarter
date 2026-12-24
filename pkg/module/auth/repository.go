@@ -130,7 +130,7 @@ func newDefaultRepositoryTx(ctx context.Context, db *repository.Database, opts *
 func (r *defaultRepository) InsertAccount(ctx context.Context, account account) error {
 	const statement = `
 		INSERT INTO
-			gs_account (
+			account (
 				id,
 				username,
 				password_hash,
@@ -155,7 +155,7 @@ func (r *defaultRepository) FindAllAccounts(ctx context.Context) ([]account, err
 		SELECT
 			*
 		FROM
-			gs_account
+			account
 	`
 
 	var accounts []account
@@ -172,7 +172,7 @@ func (r *defaultRepository) FindAccountCountByRole(ctx context.Context, role str
 		SELECT
 			COUNT(id) AS count
 		FROM
-			gs_account
+			account
 		WHERE
 			role = :role
 	`
@@ -195,7 +195,7 @@ func (r *defaultRepository) FindAccountByID(ctx context.Context, id string) (*ac
 		SELECT
 			*
 		FROM
-			gs_account
+			account
 		WHERE
 			id = :id
 	`
@@ -222,7 +222,7 @@ func (r *defaultRepository) FindAccountByUsername(ctx context.Context, username 
 		SELECT
 			*
 		FROM
-			gs_account
+			account
 		WHERE
 			username = :username
 	`
@@ -247,7 +247,7 @@ func (r *defaultRepository) FindAccountByUsername(ctx context.Context, username 
 func (r *defaultRepository) UpdateAccount(ctx context.Context, params updateAccountParams) error {
 	const statement = `
 		UPDATE
-			gs_account
+			account
 		SET
 			username = COALESCE(:username, username),
 			password_hash = COALESCE(:password_hash, password_hash),
@@ -263,7 +263,7 @@ func (r *defaultRepository) UpdateAccount(ctx context.Context, params updateAcco
 func (r *defaultRepository) DeleteAccount(ctx context.Context, id string) error {
 	const statement = `
 		DELETE FROM
-			gs_account
+			account
 		WHERE
 			id = :id
 	`
@@ -278,7 +278,7 @@ func (r *defaultRepository) DeleteAccount(ctx context.Context, id string) error 
 func (r *defaultRepository) InsertSession(ctx context.Context, session session) error {
 	const statement = `
 		INSERT INTO
-			gs_session (
+			session (
 				id,
 				account_id,
 				token,
@@ -305,7 +305,7 @@ func (r *defaultRepository) FindSessionByToken(ctx context.Context, token string
 		SELECT
 			*
 		FROM
-			gs_session
+			session
 		WHERE
 			token = :token
 	`
@@ -330,7 +330,7 @@ func (r *defaultRepository) FindSessionByToken(ctx context.Context, token string
 func (r *defaultRepository) UpdateSessionByToken(ctx context.Context, token, expiresAt, now string) error {
 	const statement = `
 		UPDATE
-			gs_session
+			session
 		SET
 			expires_at = :expires_at,
 			updated_at = :updated_at
@@ -354,7 +354,7 @@ func (r *defaultRepository) UpdateSessionByToken(ctx context.Context, token, exp
 func (r *defaultRepository) UpdateSessionByAccountID(ctx context.Context, accountID, now string) (int64, error) {
 	const statement = `
 		UPDATE
-			gs_session
+			session
 		SET
 			expires_at = :expires_at,
 			updated_at = :updated_at
@@ -378,7 +378,7 @@ func (r *defaultRepository) UpdateSessionByAccountID(ctx context.Context, accoun
 func (r *defaultRepository) DeleteSessionByExpiration(ctx context.Context, expiresAt string) (int64, error) {
 	const statement = `
 		DELETE FROM
-			gs_session
+			session
 		WHERE
 			expires_at <= :expires_at
 	`

@@ -61,7 +61,7 @@ func newDefaultRepository(db *repository.Database) (Repository, error) {
 func (r *defaultRepository) InsertTask(ctx context.Context, task Task) error {
 	const statement = `
 		INSERT INTO
-			gs_queue_task (
+			queue_task (
 				id,
 				lane,
 				payload,
@@ -90,7 +90,7 @@ func (r *defaultRepository) FindIfTaskExist(ctx context.Context, task Task) (boo
 		SELECT
 			COUNT(1)
 		FROM
-			gs_queue_task
+			queue_task
 		WHERE
 			lane = :lane AND
 			payload = :payload AND
@@ -123,7 +123,7 @@ func (r *defaultRepository) FindNextTask(ctx context.Context, lane, status strin
 		SELECT
 			*
 		FROM
-			gs_queue_task
+			queue_task
 		WHERE
 			lane = :lane AND
 			status = :status
@@ -159,7 +159,7 @@ func (r *defaultRepository) FindNextTask(ctx context.Context, lane, status strin
 func (r *defaultRepository) UpdateTasksStatusByStatus(ctx context.Context, fromStatus, toStatus, updatedAt string) error {
 	const statement = `
 		UPDATE
-			gs_queue_task
+			queue_task
 		SET
 			status = :to_status,
 			updated_at = :updated_at
@@ -186,7 +186,7 @@ func (r *defaultRepository) UpdateTasksStatusByStatus(ctx context.Context, fromS
 func (r *defaultRepository) UpdateTask(ctx context.Context, task Task) error {
 	const statement = `
 		UPDATE
-			gs_queue_task
+			queue_task
 		SET
 			status = :status,
 			failed_attempts = :failed_attempts,
@@ -204,7 +204,7 @@ func (r *defaultRepository) FindLanesByStatus(ctx context.Context, status string
 		SELECT
 			DISTINCT lane
 		FROM
-			gs_queue_task
+			queue_task
 		WHERE
 			status = :status
 	`

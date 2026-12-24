@@ -44,7 +44,7 @@ func newDefaultRepositoryTx(ctx context.Context, db *repository.Database, opts *
 
 func (r *defaultRepository) CreateMigrationTable(ctx context.Context) error {
 	const statement = `
-		CREATE TABLE IF NOT EXISTS gs_migration (
+		CREATE TABLE IF NOT EXISTS migration (
 			id TEXT PRIMARY KEY,
 			up_statement TEXT NOT NULL,
 			down_statement TEXT NOT NULL,
@@ -64,7 +64,7 @@ func (r *defaultRepository) FindAppliedMigrations(ctx context.Context) ([]Migrat
 			down_statement,
 			executed_at
 		FROM
-			gs_migration
+			migration
 		ORDER BY
 			id ASC;
 	`
@@ -82,7 +82,7 @@ func (r *defaultRepository) RunStatement(ctx context.Context, statement string) 
 
 func (r *defaultRepository) InsertMigration(ctx context.Context, migration Migration) error {
 	const statement = `
-		INSERT INTO gs_migration (
+		INSERT INTO migration (
 			id,
 			up_statement,
 			down_statement,
@@ -101,7 +101,7 @@ func (r *defaultRepository) InsertMigration(ctx context.Context, migration Migra
 func (r *defaultRepository) DeleteMigrationByID(ctx context.Context, id string) error {
 	const statement = `
 		DELETE FROM
-			gs_migration
+			migration
 		WHERE
 			id = :id;
 	`
