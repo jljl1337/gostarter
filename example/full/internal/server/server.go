@@ -204,6 +204,9 @@ func NewServer(envFile string) (*server.Server, error) {
 		restful.WithAPIMiddleware(
 			transport.Recovery(),
 			transport.CORS(transport.CORSConfig{}),
+			transport.ClientIPFromXForwardedFor(),
+			transport.ClientIPFromXRealIP(),
+			transport.ClientIPFromRemoteAddr(),
 			transport.Logging(),
 		),
 	)
