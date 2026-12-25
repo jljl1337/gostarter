@@ -1,9 +1,7 @@
 package transport
 
 import (
-	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/jljl1337/gostarter/pkg/log"
@@ -42,34 +40,19 @@ func Logging(skipPaths ...string) Middleware {
 			next.ServeHTTP(wrapped, r)
 
 			duration := time.Since(start)
+			ip := ClientIP(r)
+			if ip == "" {
+				ip = "unknown"
+			}
+
 			log.Infof(
 				"%-6s %d %s %s %s",
 				r.Method,
 				wrapped.statusCode,
 				r.RequestURI,
 				duration,
-				GetClientIP(r),
+				ip,
 			)
 		})
 	}
-}
-
-// GetClientIP retrieves the client IP address from headers or connection
-func GetClientIP(r *http.Request) string {
-	// Check X-Forwarded-For header (used by proxies/load balancers)
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// X-Forwarded-For can contain multiple IPs, get the first one
-		ips := strings.Split(xff, ",")
-		if ip := strings.TrimSpace(ips[0]); ip != "" {
-			return ip
-		}
-	}
-
-	// Fallback to RemoteAddr from the connection
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		// If no port is present, use RemoteAddr directly
-		return r.RemoteAddr
-	}
-	return ip
 }
