@@ -12,26 +12,11 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// EnvLoader is a utility for loading environment variables into a struct. It
-// can also read environment variables from .env files and supports default
-// values for struct fields.
-//
-// The Prefix field allows you to specify a prefix for environment variable
-// names. If set, all environment variable lookups will be prefixed with this
-// value followed by an underscore. For example, if Prefix is set to "MYAPP",
-// then the environment variable "DATABASE_URL" will be looked up as
-// "MYAPP_DATABASE_URL".
-type EnvLoader struct {
-	Prefix string
-}
-
 // ReadOptionalEnvFiles calls [ReadEnvFiles] but ignores the error if the file
 // doesn't exist.
-//
-// TODO: move out of the struct
-func (e *EnvLoader) ReadOptionalEnvFiles(files ...string) error {
+func ReadOptionalEnvFiles(files ...string) error {
 	// It's okay if the .env file doesn't exist, we can still proceed
-	if err := e.ReadEnvFiles(files...); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := ReadEnvFiles(files...); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("error loading .env files: %w", err)
 	}
 
@@ -40,19 +25,30 @@ func (e *EnvLoader) ReadOptionalEnvFiles(files ...string) error {
 
 // ReadEnvFiles reads environment variables from the specified .env files.
 // It returns [os.ErrNotExist] if any file does not exist
-//
-// TODO: move out of the struct
-func (e *EnvLoader) ReadEnvFiles(files ...string) error {
+func ReadEnvFiles(files ...string) error {
 	return godotenv.Load(files...)
 }
 
-// LoadIntoStruct loads environment variables into the provided struct. It uses
-// the "env" struct tag to determine the environment variable name. If the tag
-// is not present, it converts the struct field name to screaming snake case.
-// It also supports default values specified in the "default" struct tag.
+// LoadIntoStruct loads environment variables into the provided struct without
+// a prefix. See [LoadIntoStructWithPrefix].
+func LoadIntoStruct(target any) error {
+	return LoadIntoStructWithPrefix(target, "")
+}
+
+// LoadIntoStructWithPrefix loads environment variables into the provided
+// struct. It uses the "env" struct tag to determine the environment variable
+// name. If the tag is not present, it converts the struct field name to
+// screaming snake case. It also supports default values specified in the
+// "default" struct tag.
 //
-// [EnvLoader.ReadString] is used to retrieve the environment variable values.
-func (e *EnvLoader) LoadIntoStruct(target any) error {
+// The prefix parameter specifies a prefix for environment variable names. If
+// set, all environment variable lookups will be prefixed with this value
+// followed by an underscore. For example, if prefix is "MYAPP", then the
+// environment variable "DATABASE_URL" will be looked up as
+// "MYAPP_DATABASE_URL".
+//
+// [ReadString] is used to retrieve the environment variable values.
+func LoadIntoStructWithPrefix(target any, prefix string) error {
 	pointer := reflect.ValueOf(target)
 	if pointer.Kind() != reflect.Pointer || pointer.IsNil() {
 		return fmt.Errorf("expected non-nil pointer to struct, got %T", target)
@@ -78,12 +74,12 @@ func (e *EnvLoader) LoadIntoStruct(target any) error {
 		}
 
 		defaultValue, _ := typeField.Tag.Lookup("default")
-		envValue, err := e.ReadString(envKey, defaultValue)
+		envValue, err := ReadString(envKey, defaultValue, prefix)
 		if err != nil {
 			return fmt.Errorf("error reading string value for key %s: %w", envKey, err)
 		}
 
-		if err := e.setField(valueField, envValue); err != nil {
+		if err := setField(valueField, envValue); err != nil {
 			return fmt.Errorf("field %s (env %s): %w", typeField.Name, envKey, err)
 		}
 	}
@@ -113,7 +109,7 @@ func screamingSnakeCase(name string) string {
 	return builder.String()
 }
 
-func (e *EnvLoader) setField(field reflect.Value, value string) error {
+func setField(field reflect.Value, value string) error {
 	switch field.Kind() {
 
 	case reflect.String:
@@ -166,9 +162,15 @@ func (e *EnvLoader) setField(field reflect.Value, value string) error {
 // from the specified file. Otherwise, if the environment variable is not set,
 // it returns the provided defaultValue. The `key` parameter is
 // case-insensitive and will be converted to uppercase.
-func (e *EnvLoader) ReadString(key string, defaultValue string) (string, error) {
-	if e.Prefix != "" {
-		key = e.Prefix + "_" + key
+//
+// The prefix parameter specifies a prefix for environment variable names. If
+// set, all environment variable lookups will be prefixed with this value
+// followed by an underscore. For example, if prefix is "MYAPP", then the
+// environment variable "DATABASE_URL" will be looked up as
+// "MYAPP_DATABASE_URL".
+func ReadString(key string, defaultValue string, prefix string) (string, error) {
+	if prefix != "" {
+		key = prefix + "_" + key
 		key = strings.ToUpper(key)
 	}
 

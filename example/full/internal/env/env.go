@@ -38,14 +38,11 @@ type Config struct {
 }
 
 func SetVariables(files ...string) error {
-	loader := &env.EnvLoader{}
-
-	err := loader.ReadOptionalEnvFiles(files...)
-	if err != nil {
+	if err := env.ReadOptionalEnvFiles(files...); err != nil {
 		return fmt.Errorf("failed to read env files: %w", err)
 	}
 
-	if err := loader.LoadIntoStruct(&Variables); err != nil {
+	if err := env.LoadIntoStruct(&Variables); err != nil {
 		return fmt.Errorf("failed to load environment variables into struct: %w", err)
 	}
 
