@@ -54,8 +54,7 @@ func TestReadOptionalEnvFiles(t *testing.T) {
 		fileA := writeTempFile(t, "a.env", keyA+"=alpha")
 		fileB := writeTempFile(t, "b.env", keyB+"=beta")
 
-		loader := &EnvLoader{}
-		if err := loader.ReadOptionalEnvFiles(fileA, fileB); err != nil {
+		if err := ReadOptionalEnvFiles(fileA, fileB); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -74,8 +73,7 @@ func TestReadOptionalEnvFiles(t *testing.T) {
 		existing := writeTempFile(t, "existing.env", key+"=present")
 		missing := filepath.Join(t.TempDir(), "missing.env")
 
-		loader := &EnvLoader{}
-		if err := loader.ReadOptionalEnvFiles(existing, missing); err != nil {
+		if err := ReadOptionalEnvFiles(existing, missing); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -87,8 +85,7 @@ func TestReadOptionalEnvFiles(t *testing.T) {
 	t.Run("returns error for malformed file", func(t *testing.T) {
 		path := writeTempFile(t, "malformed.env", `KEY="unterminated`)
 
-		loader := &EnvLoader{}
-		err := loader.ReadOptionalEnvFiles(path)
+		err := ReadOptionalEnvFiles(path)
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
@@ -107,8 +104,7 @@ func TestReadOptionalEnvFiles(t *testing.T) {
 		}
 		t.Chdir(dir)
 
-		loader := &EnvLoader{}
-		if err := loader.ReadOptionalEnvFiles(); err != nil {
+		if err := ReadOptionalEnvFiles(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -125,8 +121,7 @@ func TestReadEnvFiles(t *testing.T) {
 
 		path := writeTempFile(t, "required.env", key+"=value")
 
-		loader := &EnvLoader{}
-		if err := loader.ReadEnvFiles(path); err != nil {
+		if err := ReadEnvFiles(path); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -138,8 +133,7 @@ func TestReadEnvFiles(t *testing.T) {
 	t.Run("returns error for missing file", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "missing.env")
 
-		loader := &EnvLoader{}
-		if err := loader.ReadEnvFiles(path); err == nil {
+		if err := ReadEnvFiles(path); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})
@@ -147,9 +141,7 @@ func TestReadEnvFiles(t *testing.T) {
 
 func TestGetString(t *testing.T) {
 	t.Run("returns default when unset", func(t *testing.T) {
-		loader := &EnvLoader{}
-
-		got, err := loader.ReadString("GOSTARTER_TEST_UNSET", "fallback")
+		got, err := ReadString("GOSTARTER_TEST_UNSET", "fallback", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -162,8 +154,7 @@ func TestGetString(t *testing.T) {
 		const key = "GOSTARTER_TEST_VALUE"
 		t.Setenv(key, "from-env")
 
-		loader := &EnvLoader{}
-		got, err := loader.ReadString(key, "fallback")
+		got, err := ReadString(key, "fallback", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -176,8 +167,7 @@ func TestGetString(t *testing.T) {
 		const key = "GOSTARTER_TEST_PREFIX_KEY"
 		t.Setenv(key, "prefixed")
 
-		loader := &EnvLoader{Prefix: "gostarter_test_prefix"}
-		got, err := loader.ReadString("key", "")
+		got, err := ReadString("key", "", "gostarter_test_prefix")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -192,8 +182,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key, "from-env")
 		t.Setenv(key+"_FILE", path)
 
-		loader := &EnvLoader{}
-		got, err := loader.ReadString(key, "")
+		got, err := ReadString(key, "", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -208,8 +197,7 @@ func TestGetString(t *testing.T) {
 		path := writeTempFile(t, "content.txt", content)
 		t.Setenv(key+"_FILE", path)
 
-		loader := &EnvLoader{}
-		got, err := loader.ReadString(key, "")
+		got, err := ReadString(key, "", "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -223,8 +211,7 @@ func TestGetString(t *testing.T) {
 		path := writeTempFile(t, "token.txt", "file-token")
 		t.Setenv(key+"_FILE", path)
 
-		loader := &EnvLoader{Prefix: "gostarter_test_prefix_file"}
-		got, err := loader.ReadString("token", "")
+		got, err := ReadString("token", "", "gostarter_test_prefix_file")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -237,8 +224,7 @@ func TestGetString(t *testing.T) {
 		const key = "GOSTARTER_TEST_UNREADABLE"
 		t.Setenv(key+"_FILE", filepath.Join(t.TempDir(), "missing.txt"))
 
-		loader := &EnvLoader{}
-		if _, err := loader.ReadString(key, ""); err == nil {
+		if _, err := ReadString(key, "", ""); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})
@@ -288,8 +274,7 @@ func TestLoadIntoStruct(t *testing.T) {
 
 		var cfg config
 
-		loader := &EnvLoader{}
-		if err := loader.LoadIntoStruct(&cfg); err != nil {
+		if err := LoadIntoStruct(&cfg); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -313,14 +298,26 @@ func TestLoadIntoStruct(t *testing.T) {
 		}
 	})
 
+	t.Run("loads prefixed variables", func(t *testing.T) {
+		t.Setenv("MYAPP_GOSTARTER_TEST_LOAD_NAME", "prefixed")
+
+		var cfg config
+		if err := LoadIntoStructWithPrefix(&cfg, "MYAPP"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if cfg.Name != "prefixed" {
+			t.Errorf("expected Name to be %q, got %q", "prefixed", cfg.Name)
+		}
+	})
+
 	t.Run("overrides defaults with environment values", func(t *testing.T) {
 		t.Setenv("GOSTARTER_TEST_LOAD_NAME", "example")
 		t.Setenv("GOSTARTER_TEST_LOAD_PORT", "9090")
 		t.Setenv("GOSTARTER_TEST_LOAD_DEBUG", "false")
 
 		var cfg config
-		loader := &EnvLoader{}
-		if err := loader.LoadIntoStruct(&cfg); err != nil {
+		if err := LoadIntoStruct(&cfg); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -351,8 +348,7 @@ func TestLoadIntoStruct(t *testing.T) {
 		}
 
 		var cfg numericConfig
-		loader := &EnvLoader{}
-		if err := loader.LoadIntoStruct(&cfg); err != nil {
+		if err := LoadIntoStruct(&cfg); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -377,8 +373,7 @@ func TestLoadIntoStruct(t *testing.T) {
 		t.Setenv("GOSTARTER_TEST_LOAD_UNSUPPORTED", "value")
 
 		var cfg unsupported
-		loader := &EnvLoader{}
-		if err := loader.LoadIntoStruct(&cfg); err == nil {
+		if err := LoadIntoStruct(&cfg); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})
@@ -390,8 +385,7 @@ func TestLoadIntoStruct(t *testing.T) {
 		t.Setenv("GOSTARTER_TEST_LOAD_INVALID_INT", "not-a-number")
 
 		var cfg invalidInt
-		loader := &EnvLoader{}
-		if err := loader.LoadIntoStruct(&cfg); err == nil {
+		if err := LoadIntoStruct(&cfg); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})
@@ -403,8 +397,7 @@ func TestLoadIntoStruct(t *testing.T) {
 		t.Setenv("GOSTARTER_TEST_LOAD_INVALID_BOOL", "not-a-bool")
 
 		var cfg invalidBool
-		loader := &EnvLoader{}
-		if err := loader.LoadIntoStruct(&cfg); err == nil {
+		if err := LoadIntoStruct(&cfg); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})
@@ -422,10 +415,9 @@ func TestLoadIntoStruct(t *testing.T) {
 			{name: "pointer to non-struct", target: new(int)},
 		}
 
-		loader := &EnvLoader{}
 		for _, test := range tests {
 			t.Run(test.name, func(t *testing.T) {
-				if err := loader.LoadIntoStruct(test.target); err == nil {
+				if err := LoadIntoStruct(test.target); err == nil {
 					t.Fatal("expected an error, got nil")
 				}
 			})
@@ -434,8 +426,6 @@ func TestLoadIntoStruct(t *testing.T) {
 }
 
 func TestSetField(t *testing.T) {
-	loader := &EnvLoader{}
-
 	tests := []struct {
 		name  string
 		typ   reflect.Type
@@ -617,7 +607,7 @@ func TestSetField(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			field := reflect.New(test.typ).Elem()
-			if err := loader.setField(field, test.value); err != nil {
+			if err := setField(field, test.value); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			test.check(t, field)
@@ -650,7 +640,7 @@ func TestSetField(t *testing.T) {
 	for _, test := range invalid {
 		t.Run(test.name, func(t *testing.T) {
 			field := reflect.New(test.typ).Elem()
-			if err := loader.setField(field, test.value); err == nil {
+			if err := setField(field, test.value); err == nil {
 				t.Fatal("expected an error, got nil")
 			}
 		})
