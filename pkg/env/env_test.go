@@ -141,7 +141,7 @@ func TestReadEnvFiles(t *testing.T) {
 
 func TestGetString(t *testing.T) {
 	t.Run("returns default when unset", func(t *testing.T) {
-		got, err := ReadString("GOSTARTER_TEST_UNSET", "fallback", "")
+		got, err := ReadString("GOSTARTER_TEST_UNSET", "fallback")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -154,25 +154,12 @@ func TestGetString(t *testing.T) {
 		const key = "GOSTARTER_TEST_VALUE"
 		t.Setenv(key, "from-env")
 
-		got, err := ReadString(key, "fallback", "")
+		got, err := ReadString(key, "fallback")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got != "from-env" {
 			t.Errorf("expected %q, got %q", "from-env", got)
-		}
-	})
-
-	t.Run("applies prefix and uppercases key", func(t *testing.T) {
-		const key = "GOSTARTER_TEST_PREFIX_KEY"
-		t.Setenv(key, "prefixed")
-
-		got, err := ReadString("key", "", "gostarter_test_prefix")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if got != "prefixed" {
-			t.Errorf("expected %q, got %q", "prefixed", got)
 		}
 	})
 
@@ -182,7 +169,7 @@ func TestGetString(t *testing.T) {
 		t.Setenv(key, "from-env")
 		t.Setenv(key+"_FILE", path)
 
-		got, err := ReadString(key, "", "")
+		got, err := ReadString(key, "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -197,7 +184,7 @@ func TestGetString(t *testing.T) {
 		path := writeTempFile(t, "content.txt", content)
 		t.Setenv(key+"_FILE", path)
 
-		got, err := ReadString(key, "", "")
+		got, err := ReadString(key, "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -206,25 +193,11 @@ func TestGetString(t *testing.T) {
 		}
 	})
 
-	t.Run("applies prefix to file key", func(t *testing.T) {
-		const key = "GOSTARTER_TEST_PREFIX_FILE_TOKEN"
-		path := writeTempFile(t, "token.txt", "file-token")
-		t.Setenv(key+"_FILE", path)
-
-		got, err := ReadString("token", "", "gostarter_test_prefix_file")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if got != "file-token" {
-			t.Errorf("expected %q, got %q", "file-token", got)
-		}
-	})
-
 	t.Run("returns error when file cannot be read", func(t *testing.T) {
 		const key = "GOSTARTER_TEST_UNREADABLE"
 		t.Setenv(key+"_FILE", filepath.Join(t.TempDir(), "missing.txt"))
 
-		if _, err := ReadString(key, "", ""); err == nil {
+		if _, err := ReadString(key, ""); err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 	})
@@ -298,16 +271,34 @@ func TestLoadIntoStruct(t *testing.T) {
 		}
 	})
 
-	t.Run("loads prefixed variables", func(t *testing.T) {
+	t.Run("loads prefixed variables and uppercases key", func(t *testing.T) {
 		t.Setenv("MYAPP_GOSTARTER_TEST_LOAD_NAME", "prefixed")
 
 		var cfg config
-		if err := LoadIntoStructWithPrefix(&cfg, "MYAPP"); err != nil {
+		if err := LoadIntoStructWithPrefix(&cfg, "myapp"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
 		if cfg.Name != "prefixed" {
 			t.Errorf("expected Name to be %q, got %q", "prefixed", cfg.Name)
+		}
+	})
+
+	t.Run("applies prefix to file key", func(t *testing.T) {
+		type fileConfig struct {
+			Token string `env:"token"`
+		}
+
+		path := writeTempFile(t, "token.txt", "file-token")
+		t.Setenv("GOSTARTER_TEST_PREFIX_FILE_TOKEN_FILE", path)
+
+		var cfg fileConfig
+		if err := LoadIntoStructWithPrefix(&cfg, "gostarter_test_prefix_file"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if cfg.Token != "file-token" {
+			t.Errorf("expected Token to be %q, got %q", "file-token", cfg.Token)
 		}
 	})
 
