@@ -73,8 +73,12 @@ func LoadIntoStructWithPrefix(target any, prefix string) error {
 			envKey = screamingSnakeCase(typeField.Name)
 		}
 
+		if prefix != "" {
+			envKey = strings.ToUpper(prefix + "_" + envKey)
+		}
+
 		defaultValue, _ := typeField.Tag.Lookup("default")
-		envValue, err := ReadString(envKey, defaultValue, prefix)
+		envValue, err := ReadString(envKey, defaultValue)
 		if err != nil {
 			return fmt.Errorf("error reading string value for key %s: %w", envKey, err)
 		}
@@ -160,20 +164,8 @@ func setField(field reflect.Value, value string) error {
 // ReadString retrieves the value of the environment variable specified by key.
 // If a corresponding *_FILE environment variable is set, it reads the value
 // from the specified file. Otherwise, if the environment variable is not set,
-// it returns the provided defaultValue. The `key` parameter is
-// case-insensitive and will be converted to uppercase.
-//
-// The prefix parameter specifies a prefix for environment variable names. If
-// set, all environment variable lookups will be prefixed with this value
-// followed by an underscore. For example, if prefix is "MYAPP", then the
-// environment variable "DATABASE_URL" will be looked up as
-// "MYAPP_DATABASE_URL".
-func ReadString(key string, defaultValue string, prefix string) (string, error) {
-	if prefix != "" {
-		key = prefix + "_" + key
-		key = strings.ToUpper(key)
-	}
-
+// it returns the provided defaultValue.
+func ReadString(key string, defaultValue string) (string, error) {
 	fileKey := key + "_FILE"
 	fileKey = strings.ToUpper(fileKey)
 	fileValue, fileEnvExists := os.LookupEnv(fileKey)
