@@ -40,7 +40,7 @@ func Logging(skipPaths ...string) Middleware {
 			next.ServeHTTP(wrapped, r)
 
 			duration := time.Since(start)
-			ip, ok := ClientIP(r)
+			ip, ok := ClientIPFromContext(r.Context())
 			if !ok {
 				ip = "unknown"
 			}

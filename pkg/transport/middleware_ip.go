@@ -9,10 +9,10 @@ import (
 
 type clientIPContextKey struct{}
 
-// ClientIP returns the client IP address stored in the request context by an
-// IP extraction middleware. The boolean is false if no IP was extracted.
-func ClientIP(r *http.Request) (string, bool) {
-	ip, ok := r.Context().Value(clientIPContextKey{}).(string)
+// ClientIPFromContext returns the client IP address stored in the context by
+// an IP extraction middleware. The boolean is false if no IP was extracted.
+func ClientIPFromContext(ctx context.Context) (string, bool) {
+	ip, ok := ctx.Value(clientIPContextKey{}).(string)
 	return ip, ok
 }
 
@@ -50,7 +50,7 @@ func ClientIPFromHeader(name string) Middleware {
 func extractClientIP(extract func(*http.Request) string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := ClientIP(r); !ok {
+			if _, ok := ClientIPFromContext(r.Context()); !ok {
 				if ip := extract(r); ip != "" {
 					ctx := context.WithValue(r.Context(), clientIPContextKey{}, ip)
 					r = r.WithContext(ctx)
