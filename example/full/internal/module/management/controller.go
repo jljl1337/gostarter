@@ -11,7 +11,7 @@ import (
 
 type AuthController interface {
 	AuthorizeRoleByPathFunc(next http.HandlerFunc) http.HandlerFunc
-	AccountFromContext(ctx context.Context) *auth.Account
+	AccountFromContext(ctx context.Context) (*auth.Account, bool)
 }
 
 type Controller struct {
@@ -51,8 +51,8 @@ func (c *Controller) updateAccountRoleByID(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	account := c.authController.AccountFromContext(r.Context())
-	if account == nil {
+	account, ok := c.authController.AccountFromContext(r.Context())
+	if !ok {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
 		return
 	}
@@ -80,9 +80,10 @@ func (c *Controller) deleteAccountByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	account := c.authController.AccountFromContext(r.Context())
-	if account == nil {
+	account, ok := c.authController.AccountFromContext(r.Context())
+	if !ok {
 		transport.WriteInternalErrorf(w, "failed to get account from context")
+		return
 	}
 
 	if err := c.service.deleteAccount(r.Context(), *account, accountID); err != nil {
