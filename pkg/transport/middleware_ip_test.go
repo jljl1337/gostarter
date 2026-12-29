@@ -9,7 +9,7 @@ import (
 func extractedClientIP(middleware Middleware, req *http.Request) string {
 	var got string
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = ClientIP(r)
+		got, _ = ClientIP(r)
 	}))
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 
@@ -191,7 +191,7 @@ func TestClientIPWithoutMiddleware(t *testing.T) {
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
 	req.RemoteAddr = "192.0.2.1:1234"
 
-	if got := ClientIP(req); got != "" {
-		t.Errorf("expected empty IP, got %q", got)
+	if ip, ok := ClientIP(req); ok || ip != "" {
+		t.Errorf("expected no IP, got %q (ok=%t)", ip, ok)
 	}
 }

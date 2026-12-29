@@ -10,7 +10,7 @@ import (
 
 type AuthController interface {
 	AuthenticateFunc(next http.HandlerFunc) http.HandlerFunc
-	AccountIDFromContext(ctx context.Context) string
+	AccountIDFromContext(ctx context.Context) (string, bool)
 }
 
 type Controller struct {
@@ -42,8 +42,8 @@ func (c *Controller) Route() []transport.Route {
 
 func (c *Controller) createNote(w http.ResponseWriter, r *http.Request) {
 	// Process the request
-	accountID := c.authController.AccountIDFromContext(r.Context())
-	if accountID == "" {
+	accountID, ok := c.authController.AccountIDFromContext(r.Context())
+	if !ok {
 		transport.WriteInternalErrorf(w, "failed to get account ID from context")
 		return
 	}
@@ -59,8 +59,8 @@ func (c *Controller) createNote(w http.ResponseWriter, r *http.Request) {
 
 func (c *Controller) findNotesOfAccount(w http.ResponseWriter, r *http.Request) {
 	// Process the request
-	accountID := c.authController.AccountIDFromContext(r.Context())
-	if accountID == "" {
+	accountID, ok := c.authController.AccountIDFromContext(r.Context())
+	if !ok {
 		transport.WriteInternalErrorf(w, "failed to get account ID from context")
 		return
 	}
@@ -92,8 +92,8 @@ func (c *Controller) updateNoteByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Process the request
-	accountID := c.authController.AccountIDFromContext(r.Context())
-	if accountID == "" {
+	accountID, ok := c.authController.AccountIDFromContext(r.Context())
+	if !ok {
 		transport.WriteInternalErrorf(w, "failed to get account ID from context")
 		return
 	}
@@ -121,8 +121,8 @@ func (c *Controller) deleteNoteByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Process the request
-	accountID := c.authController.AccountIDFromContext(r.Context())
-	if accountID == "" {
+	accountID, ok := c.authController.AccountIDFromContext(r.Context())
+	if !ok {
 		transport.WriteInternalErrorf(w, "failed to get account ID from context")
 		return
 	}
