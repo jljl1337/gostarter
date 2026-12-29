@@ -26,23 +26,25 @@ const (
 type Handler func(ctx context.Context, payload string) error
 
 type Service struct {
-	db            *repository.Database
-	newRepository NewRepository
-	newID         func() string
-	mu            sync.Mutex
-	lanes         map[string]*laneState
-	running       bool
-	ctx           context.Context
-	cancel        context.CancelFunc
-	wg            sync.WaitGroup
+	db              *repository.Database
+	newRepository   NewRepository
+	newRepositoryTx NewRepositoryTx
+	newID           func() string
+	mu              sync.Mutex
+	lanes           map[string]*laneState
+	running         bool
+	ctx             context.Context
+	cancel          context.CancelFunc
+	wg              sync.WaitGroup
 }
 
 func NewService(db *repository.Database) *Service {
 	return &Service{
-		db:            db,
-		newRepository: newDefaultRepository,
-		newID:         generator.NewULID,
-		lanes:         make(map[string]*laneState),
+		db:              db,
+		newRepository:   newDefaultRepository,
+		newRepositoryTx: newDefaultRepositoryTx,
+		newID:           generator.NewULID,
+		lanes:           make(map[string]*laneState),
 	}
 }
 
@@ -95,10 +97,11 @@ func (s *Service) Enqueue(ctx context.Context, lane, payload string) error {
 		UpdatedAt:      now,
 	}
 
-	repo, err := s.newRepository(s.db)
+	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
 	if err != nil {
-		return fmt.Errorf("failed to create repository: %w", err)
+		return fmt.Errorf("failed to create repository with transaction: %w", err)
 	}
+	defer rollback()
 
 	exist, err := repo.FindIfTaskExist(ctx, task)
 	if err != nil {
@@ -111,6 +114,10 @@ func (s *Service) Enqueue(ctx context.Context, lane, payload string) error {
 
 	if err := repo.InsertTask(ctx, task); err != nil {
 		return fmt.Errorf("failed to create task: %w", err)
+	}
+
+	if err := commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	s.mu.Lock()
@@ -135,10 +142,11 @@ func (s *Service) start(ctx context.Context) error {
 
 	// Do the fallible storage work first, using the startup context, so a
 	// failed or interrupted Start leaves the service untouched.
-	repo, err := s.newRepository(s.db)
+	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
 	if err != nil {
-		return fmt.Errorf("failed to create repository: %w", err)
+		return fmt.Errorf("failed to create repository with transaction: %w", err)
 	}
+	defer rollback()
 
 	now := generator.NowISO8601()
 
@@ -149,6 +157,10 @@ func (s *Service) start(ctx context.Context) error {
 	names, err := repo.FindLanesByStatus(ctx, taskStatusPending)
 	if err != nil {
 		return fmt.Errorf("failed to find lanes with pending tasks: %w", err)
+	}
+
+	if err := commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	s.mu.Lock()
@@ -332,13 +344,18 @@ func (s *Service) process(ctx context.Context, t *Task, h Handler, cfg laneConfi
 }
 
 func (s *Service) updateTask(ctx context.Context, t *Task) error {
-	repo, error := s.newRepository(s.db)
-	if error != nil {
-		return fmt.Errorf("failed to create repository: %w", error)
+	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create repository with transaction: %w", err)
 	}
+	defer rollback()
 
 	if err := repo.UpdateTask(ctx, *t); err != nil {
 		return fmt.Errorf("failed to update task %s: %w", t.ID, err)
+	}
+
+	if err := commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	return nil

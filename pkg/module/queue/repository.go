@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/jljl1337/gostarter/pkg/repository"
@@ -19,6 +20,8 @@ type Task struct {
 }
 
 type NewRepository func(*repository.Database) (Repository, error)
+
+type NewRepositoryTx func(context.Context, *repository.Database, *sql.TxOptions) (Repository, repository.RollbackFunc, repository.CommitFunc, error)
 
 type Repository interface {
 	// InsertTask persists a new pending task.
@@ -56,6 +59,19 @@ func newDefaultRepository(db *repository.Database) (Repository, error) {
 	return &defaultRepository{
 		queryer: queryer,
 	}, nil
+}
+
+func newDefaultRepositoryTx(ctx context.Context, db *repository.Database, opts *sql.TxOptions) (Repository, repository.RollbackFunc, repository.CommitFunc, error) {
+	queryer, rollback, commit, err := repository.NewQueryerTx(ctx, db, opts)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to create queryer with transaction: %w", err)
+	}
+
+	repository := &defaultRepository{
+		queryer: queryer,
+	}
+
+	return repository, rollback, commit, nil
 }
 
 func (r *defaultRepository) InsertTask(ctx context.Context, task Task) error {
