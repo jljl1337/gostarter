@@ -2,7 +2,8 @@
 
 ## Commands
 
-Run `mise t` to list all available commands.
+Run `mise t` to list all available commands. Run `mise run check` after
+modifying the code to check if the code is valid and passes all tests.
 
 ## Never read `.env`
 
