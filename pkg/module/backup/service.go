@@ -412,7 +412,6 @@ func decodeManifest(id string, data []byte) (Snapshot, error) {
 		seen[item] = struct{}{}
 	}
 
-	manifest.Items = slices.Clone(manifest.Items)
 	return manifest.Snapshot, nil
 }
 
