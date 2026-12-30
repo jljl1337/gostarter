@@ -162,6 +162,17 @@ func (s *Service) AddSource(name string, source Source) error {
 	return nil
 }
 
+func (s *Service) CreateSnapshotCron(ctx context.Context) error {
+	snapshot, err := s.CreateSnapshot(ctx)
+	if err != nil {
+		log.Errorf("Backup snapshot cron failed: %v", err)
+		return err
+	}
+
+	log.Infof("Created backup snapshot %s with %d item(s)", snapshot.ID, len(snapshot.Items))
+	return nil
+}
+
 // CreateSnapshot collects items from every registered source, stores new items
 // and then commits the snapshot manifest. A failure before the manifest is
 // written never exposes a partial snapshot.
@@ -448,6 +459,22 @@ func sortedUnique(values []string) []string {
 	result := slices.Clone(values)
 	slices.Sort(result)
 	return slices.Compact(result)
+}
+
+func (s *Service) ApplyRetentionCron(ctx context.Context) error {
+	result, err := s.ApplyRetention(ctx)
+	if err != nil {
+		log.Errorf("Backup retention cron failed: %v", err)
+		return err
+	}
+
+	log.Infof(
+		"Backup retention kept %d snapshot(s), deleted %d snapshot(s) and %d item(s)",
+		len(result.RetainedSnapshots),
+		len(result.DeletedSnapshots),
+		len(result.DeletedItems),
+	)
+	return nil
 }
 
 // ApplyRetention asks the configured policy which snapshots to keep, deletes

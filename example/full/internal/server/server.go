@@ -115,14 +115,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	err = cronService.AddJob(
 		"backup.snapshot",
-		func(ctx context.Context) error {
-			snapshot, err := backupService.CreateSnapshot(ctx)
-			if err != nil {
-				return err
-			}
-			log.Infof("Created backup snapshot %s with %d item(s)", snapshot.ID, len(snapshot.Items))
-			return nil
-		},
+		backupService.CreateSnapshotCron,
 		cron.WithCronSchedule(cron.CronSchedule{CronTab: BackupCron}),
 	)
 	if err != nil {
@@ -131,19 +124,7 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	err = cronService.AddJob(
 		"backup.retention",
-		func(ctx context.Context) error {
-			result, err := backupService.ApplyRetention(ctx)
-			if err != nil {
-				return err
-			}
-			log.Infof(
-				"Backup retention kept %d snapshot(s), deleted %d snapshot(s) and %d item(s)",
-				len(result.RetainedSnapshots),
-				len(result.DeletedSnapshots),
-				len(result.DeletedItems),
-			)
-			return nil
-		},
+		backupService.ApplyRetentionCron,
 		cron.WithCronSchedule(cron.CronSchedule{CronTab: RetentionCron}),
 	)
 	if err != nil {
