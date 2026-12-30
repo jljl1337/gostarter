@@ -122,7 +122,7 @@ func NewService(options ...ServiceOption) (*Service, error) {
 	s := &Service{
 		tempRoot:      os.TempDir(),
 		gate:          make(chan struct{}, 1),
-		newSnapshotID: generator.NewULID,
+		newSnapshotID: generator.NowISO8601Number,
 	}
 
 	for _, option := range options {
