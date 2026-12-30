@@ -101,19 +101,9 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	// Backup
 
-	backupBackend, err := backup.NewLocalBackend(filepath.Join(env.Variables.DataDir, BackupDir))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create backup backend: %w", err)
-	}
-
-	backupPolicy, err := backup.NewGFSPolicy(7, 4, 12)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create backup retention policy: %w", err)
-	}
-
 	backupService, err := backup.NewService(
-		backup.WithBackend(backupBackend),
-		backup.WithRetentionPolicy(backupPolicy),
+		backup.WithLocalBackend(filepath.Join(env.Variables.DataDir, BackupDir)),
+		backup.WithGFSPolicy(7, 4, 12),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create backup service: %w", err)

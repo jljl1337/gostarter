@@ -650,6 +650,62 @@ func TestApplyRetentionSweepsOrphanItemsWithoutSnapshots(t *testing.T) {
 	}
 }
 
+func TestWithLocalBackend(t *testing.T) {
+	dir := t.TempDir()
+	service, err := NewService(WithLocalBackend(dir))
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	if _, ok := service.backend.(*LocalBackend); !ok {
+		t.Fatalf("backend = %T, want *LocalBackend", service.backend)
+	}
+	for _, subdir := range []string{localItemsDir, localSnapshotsDir, localTmpDir} {
+		if _, err := os.Stat(filepath.Join(dir, subdir)); err != nil {
+			t.Fatalf("Stat(%s) error = %v", subdir, err)
+		}
+	}
+
+	if _, err := NewService(WithLocalBackend("")); err == nil || !strings.Contains(err.Error(), "backup directory is not specified") {
+		t.Fatalf("NewService() error = %v, want missing directory error", err)
+	}
+}
+
+func TestWithKeepLastPolicy(t *testing.T) {
+	service, err := NewService(WithLocalBackend(t.TempDir()), WithKeepLastPolicy(2))
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	policy, ok := service.policy.(*KeepLastPolicy)
+	if !ok {
+		t.Fatalf("policy = %T, want *KeepLastPolicy", service.policy)
+	}
+	if policy.count != 2 {
+		t.Fatalf("policy.count = %d, want 2", policy.count)
+	}
+
+	if _, err := NewService(WithLocalBackend(t.TempDir()), WithKeepLastPolicy(0)); err == nil || !strings.Contains(err.Error(), "keep-last snapshot count must be positive") {
+		t.Fatalf("NewService() error = %v, want invalid count error", err)
+	}
+}
+
+func TestWithGFSPolicy(t *testing.T) {
+	service, err := NewService(WithLocalBackend(t.TempDir()), WithGFSPolicy(7, 4, 12))
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	policy, ok := service.policy.(*GFSPolicy)
+	if !ok {
+		t.Fatalf("policy = %T, want *GFSPolicy", service.policy)
+	}
+	if policy.daily != 7 || policy.weekly != 4 || policy.monthly != 12 {
+		t.Fatalf("policy = %+v, want daily=7 weekly=4 monthly=12", policy)
+	}
+
+	if _, err := NewService(WithLocalBackend(t.TempDir()), WithGFSPolicy(0, 0, 0)); err == nil || !strings.Contains(err.Error(), "at least one GFS snapshot count must be positive") {
+		t.Fatalf("NewService() error = %v, want invalid counts error", err)
+	}
+}
+
 func seedSnapshot(t *testing.T, ctx context.Context, backend Backend, id string, createdAt time.Time, items ...string) {
 	t.Helper()
 

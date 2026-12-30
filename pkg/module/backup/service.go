@@ -50,6 +50,17 @@ type Service struct {
 // ServiceOption configures a Service.
 type ServiceOption func(*Service) error
 
+// WithLocalBackend configures a local backend rooted at dir.
+func WithLocalBackend(dir string) ServiceOption {
+	return func(s *Service) error {
+		backend, err := NewLocalBackend(dir)
+		if err != nil {
+			return fmt.Errorf("failed to create local backup backend: %w", err)
+		}
+		return WithBackend(backend)(s)
+	}
+}
+
 // WithBackend configures the backend used to store items and snapshots.
 func WithBackend(backend Backend) ServiceOption {
 	return func(s *Service) error {
@@ -69,6 +80,30 @@ func WithTempDir(dir string) ServiceOption {
 		}
 		s.tempRoot = dir
 		return nil
+	}
+}
+
+// WithKeepLastPolicy configures a keep-last retention policy that retains the
+// count newest snapshots.
+func WithKeepLastPolicy(count int) ServiceOption {
+	return func(s *Service) error {
+		policy, err := NewKeepLastPolicy(count)
+		if err != nil {
+			return fmt.Errorf("failed to create keep-last backup retention policy: %w", err)
+		}
+		return WithRetentionPolicy(policy)(s)
+	}
+}
+
+// WithGFSPolicy configures a grandfather-father-son retention policy with the
+// given daily, weekly, and monthly snapshot counts.
+func WithGFSPolicy(daily, weekly, monthly int) ServiceOption {
+	return func(s *Service) error {
+		policy, err := NewGFSPolicy(daily, weekly, monthly)
+		if err != nil {
+			return fmt.Errorf("failed to create GFS backup retention policy: %w", err)
+		}
+		return WithRetentionPolicy(policy)(s)
 	}
 }
 
