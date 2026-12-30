@@ -9,6 +9,7 @@ import (
 
 	"github.com/jljl1337/gostarter/pkg/log"
 	"github.com/jljl1337/gostarter/pkg/module/auth"
+	"github.com/jljl1337/gostarter/pkg/module/backup"
 	"github.com/jljl1337/gostarter/pkg/module/cron"
 	"github.com/jljl1337/gostarter/pkg/module/database"
 	"github.com/jljl1337/gostarter/pkg/module/migration"
@@ -24,8 +25,11 @@ import (
 )
 
 const (
-	LiveDir   = "live"
-	SQLiteDir = "db"
+	LiveDir       = "live"
+	SQLiteDir     = "db"
+	BackupDir     = "backup"
+	BackupCron    = "0 2 * * *"
+	RetentionCron = "0 3 * * *"
 )
 
 // NewServer creates a new server instance.
@@ -94,6 +98,67 @@ func NewServer(envFile string) (*server.Server, error) {
 	cronController := cron.NewController(cronService)
 
 	lifecycles = append(lifecycles, cronController)
+
+	// Backup
+
+	backupBackend, err := backup.NewLocalBackend(filepath.Join(env.Variables.DataDir, BackupDir))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create backup backend: %w", err)
+	}
+
+	backupPolicy, err := backup.NewGFSPolicy(7, 4, 12)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create backup retention policy: %w", err)
+	}
+
+	backupService, err := backup.NewService(
+		backup.WithBackend(backupBackend),
+		backup.WithRetentionPolicy(backupPolicy),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create backup service: %w", err)
+	}
+
+	if err := backupService.AddSource("database", databaseService); err != nil {
+		return nil, fmt.Errorf("failed to register database backup source: %w", err)
+	}
+
+	err = cronService.AddJob(
+		"backup.snapshot",
+		func(ctx context.Context) error {
+			snapshot, err := backupService.CreateSnapshot(ctx)
+			if err != nil {
+				return err
+			}
+			log.Infof("Created backup snapshot %s with %d item(s)", snapshot.ID, len(snapshot.Items))
+			return nil
+		},
+		cron.WithCronSchedule(cron.CronSchedule{CronTab: BackupCron}),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add backup snapshot cron job: %w", err)
+	}
+
+	err = cronService.AddJob(
+		"backup.retention",
+		func(ctx context.Context) error {
+			result, err := backupService.ApplyRetention(ctx)
+			if err != nil {
+				return err
+			}
+			log.Infof(
+				"Backup retention kept %d snapshot(s), deleted %d snapshot(s) and %d item(s)",
+				len(result.RetainedSnapshots),
+				len(result.DeletedSnapshots),
+				len(result.DeletedItems),
+			)
+			return nil
+		},
+		cron.WithCronSchedule(cron.CronSchedule{CronTab: RetentionCron}),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add backup retention cron job: %w", err)
+	}
 
 	// Queue
 
