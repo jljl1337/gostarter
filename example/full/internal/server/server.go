@@ -27,6 +27,7 @@ import (
 const (
 	LiveDir       = "live"
 	SQLiteDir     = "db"
+	TempDir       = "tmp"
 	BackupDir     = "backup"
 	BackupCron    = "0 2 * * *"
 	RetentionCron = "0 3 * * *"
@@ -102,6 +103,7 @@ func NewServer(envFile string) (*server.Server, error) {
 	// Backup
 
 	backupService, err := backup.NewService(
+		backup.WithTempDir(filepath.Join(env.Variables.DataDir, TempDir, BackupDir)),
 		backup.WithLocalBackend(filepath.Join(env.Variables.DataDir, BackupDir)),
 		backup.WithGFSPolicy(7, 4, 12),
 	)
