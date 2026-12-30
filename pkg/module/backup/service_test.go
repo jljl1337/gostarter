@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jljl1337/gostarter/pkg/format"
 )
 
 type sourceFunc func(ctx context.Context, snapshotID, tempDir string, existingItems []string) ([]string, error)
@@ -90,8 +92,8 @@ func TestCreateSnapshotWithLocalBackend(t *testing.T) {
 	if snapshot.ID == "" || snapshot.ID != gotSnapshotID {
 		t.Fatalf("snapshot.ID = %q, source got %q", snapshot.ID, gotSnapshotID)
 	}
-	if snapshot.CreatedAt.IsZero() {
-		t.Fatalf("snapshot.CreatedAt is zero")
+	if _, err := format.ISO8601ToTime(snapshot.CreatedAt); err != nil {
+		t.Fatalf("snapshot.CreatedAt = %q, want ISO 8601: %v", snapshot.CreatedAt, err)
 	}
 	if !slices.Equal(snapshot.Items, []string{"item-a"}) {
 		t.Fatalf("snapshot.Items = %v, want [item-a]", snapshot.Items)
@@ -731,7 +733,7 @@ func seedSnapshot(t *testing.T, ctx context.Context, backend Backend, id string,
 
 	manifest, err := encodeManifest(Snapshot{
 		ID:        id,
-		CreatedAt: createdAt,
+		CreatedAt: format.TimeToISO8601(createdAt),
 		Items:     slices.Clone(items),
 	})
 	if err != nil {

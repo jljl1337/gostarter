@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
+	"github.com/jljl1337/gostarter/pkg/format"
 	"github.com/jljl1337/gostarter/pkg/generator"
 	"github.com/jljl1337/gostarter/pkg/log"
 )
@@ -44,7 +44,6 @@ type Service struct {
 	gate chan struct{}
 
 	newSnapshotID func() string
-	now           func() time.Time
 }
 
 // ServiceOption configures a Service.
@@ -124,7 +123,6 @@ func NewService(options ...ServiceOption) (*Service, error) {
 		tempRoot:      os.TempDir(),
 		gate:          make(chan struct{}, 1),
 		newSnapshotID: generator.NewULID,
-		now:           time.Now,
 	}
 
 	for _, option := range options {
@@ -300,7 +298,7 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 
 	snapshot := Snapshot{
 		ID:        snapshotID,
-		CreatedAt: s.now().UTC(),
+		CreatedAt: generator.NowISO8601(),
 		Items:     sortedUnique(snapshotItems),
 	}
 
@@ -396,8 +394,11 @@ func decodeManifest(id string, data []byte) (Snapshot, error) {
 	if manifest.ID != id {
 		return Snapshot{}, fmt.Errorf("snapshot manifest ID %q does not match %q", manifest.ID, id)
 	}
-	if manifest.CreatedAt.IsZero() {
+	if manifest.CreatedAt == "" {
 		return Snapshot{}, fmt.Errorf("snapshot manifest %q has no creation time", id)
+	}
+	if _, err := format.ISO8601ToTime(manifest.CreatedAt); err != nil {
+		return Snapshot{}, fmt.Errorf("snapshot manifest %q has invalid creation time: %w", id, err)
 	}
 
 	seen := make(map[string]struct{}, len(manifest.Items))
@@ -412,7 +413,6 @@ func decodeManifest(id string, data []byte) (Snapshot, error) {
 	}
 
 	manifest.Items = slices.Clone(manifest.Items)
-	manifest.CreatedAt = manifest.CreatedAt.UTC()
 	return manifest.Snapshot, nil
 }
 

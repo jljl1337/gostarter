@@ -1,9 +1,6 @@
 package backup
 
-import (
-	"context"
-	"time"
-)
+import "context"
 
 // Source produces the items that belong to a snapshot. Implementations are
 // provided by service modules such as the database module.
@@ -18,9 +15,9 @@ type Source interface {
 // Snapshot describes one committed backup. Items is the complete list of
 // immutable backend items referenced by the snapshot.
 type Snapshot struct {
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	Items     []string  `json:"items"`
+	ID        string   `json:"id"`
+	CreatedAt string   `json:"createdAt"`
+	Items     []string `json:"items"`
 }
 
 // RetentionPolicy decides which snapshots to keep. Snapshots are supplied in

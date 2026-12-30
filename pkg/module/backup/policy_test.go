@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jljl1337/gostarter/pkg/format"
 )
 
 func TestKeepLastPolicy(t *testing.T) {
@@ -14,10 +16,10 @@ func TestKeepLastPolicy(t *testing.T) {
 	}
 
 	snapshots := []Snapshot{
-		{ID: "s4", CreatedAt: time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)},
-		{ID: "s2", CreatedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)},
-		{ID: "s3", CreatedAt: time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)},
-		{ID: "s1", CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{ID: "s4", CreatedAt: "2026-01-04T00:00:00.000Z"},
+		{ID: "s2", CreatedAt: "2026-01-02T00:00:00.000Z"},
+		{ID: "s3", CreatedAt: "2026-01-03T00:00:00.000Z"},
+		{ID: "s1", CreatedAt: "2026-01-01T00:00:00.000Z"},
 	}
 
 	got, err := policy.Retain(context.Background(), snapshots)
@@ -45,16 +47,16 @@ func TestGFSPolicy(t *testing.T) {
 	}
 
 	snapshots := []Snapshot{
-		{ID: "jan15", CreatedAt: time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)},
-		{ID: "jan14", CreatedAt: time.Date(2026, 1, 14, 12, 0, 0, 0, time.UTC)},
-		{ID: "jan13", CreatedAt: time.Date(2026, 1, 13, 12, 0, 0, 0, time.UTC)},
-		{ID: "jan11", CreatedAt: time.Date(2026, 1, 11, 12, 0, 0, 0, time.UTC)},
-		{ID: "jan10", CreatedAt: time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)},
-		{ID: "jan04", CreatedAt: time.Date(2026, 1, 4, 12, 0, 0, 0, time.UTC)},
-		{ID: "dec31", CreatedAt: time.Date(2025, 12, 31, 12, 0, 0, 0, time.UTC)},
-		{ID: "dec20", CreatedAt: time.Date(2025, 12, 20, 12, 0, 0, 0, time.UTC)},
-		{ID: "nov15", CreatedAt: time.Date(2025, 11, 15, 12, 0, 0, 0, time.UTC)},
-		{ID: "aug15", CreatedAt: time.Date(2025, 8, 15, 12, 0, 0, 0, time.UTC)},
+		{ID: "jan15", CreatedAt: "2026-01-15T12:00:00.000Z"},
+		{ID: "jan14", CreatedAt: "2026-01-14T12:00:00.000Z"},
+		{ID: "jan13", CreatedAt: "2026-01-13T12:00:00.000Z"},
+		{ID: "jan11", CreatedAt: "2026-01-11T12:00:00.000Z"},
+		{ID: "jan10", CreatedAt: "2026-01-10T12:00:00.000Z"},
+		{ID: "jan04", CreatedAt: "2026-01-04T12:00:00.000Z"},
+		{ID: "dec31", CreatedAt: "2025-12-31T12:00:00.000Z"},
+		{ID: "dec20", CreatedAt: "2025-12-20T12:00:00.000Z"},
+		{ID: "nov15", CreatedAt: "2025-11-15T12:00:00.000Z"},
+		{ID: "aug15", CreatedAt: "2025-08-15T12:00:00.000Z"},
 	}
 
 	got, err := policy.Retain(context.Background(), snapshots)
@@ -81,8 +83,8 @@ func TestGFSPolicyUsesISOWeeks(t *testing.T) {
 	// Both dates are in ISO week 2026-W01 even though they are in different
 	// calendar years and months.
 	snapshots := []Snapshot{
-		{ID: "jan01", CreatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)},
-		{ID: "dec31", CreatedAt: time.Date(2025, 12, 31, 12, 0, 0, 0, time.UTC)},
+		{ID: "jan01", CreatedAt: "2026-01-01T12:00:00.000Z"},
+		{ID: "dec31", CreatedAt: "2025-12-31T12:00:00.000Z"},
 	}
 
 	got, err := policy.Retain(context.Background(), snapshots)
@@ -103,8 +105,8 @@ func TestGFSPolicyAnchorsToNewestSnapshot(t *testing.T) {
 
 	old := time.Now().AddDate(-10, 0, 0)
 	snapshots := []Snapshot{
-		{ID: "newer", CreatedAt: old.AddDate(0, 0, 2)},
-		{ID: "older", CreatedAt: old},
+		{ID: "newer", CreatedAt: format.TimeToISO8601(old.AddDate(0, 0, 2))},
+		{ID: "older", CreatedAt: format.TimeToISO8601(old)},
 	}
 
 	got, err := policy.Retain(context.Background(), snapshots)

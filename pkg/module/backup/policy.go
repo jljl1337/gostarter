@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/jljl1337/gostarter/pkg/format"
 )
 
 // KeepLastPolicy retains the N newest snapshots.
@@ -60,6 +62,15 @@ func (p *GFSPolicy) Retain(ctx context.Context, snapshots []Snapshot) ([]string,
 	}
 
 	ordered := sortedSnapshotsDesc(snapshots)
+	orderedTimes := make([]time.Time, len(ordered))
+	for i, snapshot := range ordered {
+		createdAt, err := format.ISO8601ToTime(snapshot.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("snapshot %q has invalid creation time: %w", snapshot.ID, err)
+		}
+		orderedTimes[i] = createdAt
+	}
+
 	retained := make(map[string]struct{})
 
 	tiers := []struct {
@@ -80,7 +91,7 @@ func (p *GFSPolicy) Retain(ctx context.Context, snapshots []Snapshot) ([]string,
 		}
 
 		periods := make(map[string]struct{}, tier.count)
-		for _, snapshot := range ordered {
+		for i, snapshot := range ordered {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -88,7 +99,7 @@ func (p *GFSPolicy) Retain(ctx context.Context, snapshots []Snapshot) ([]string,
 				break
 			}
 
-			period := tier.key(snapshot.CreatedAt)
+			period := tier.key(orderedTimes[i])
 			if _, exists := periods[period]; exists {
 				continue
 			}
@@ -110,7 +121,7 @@ func (p *GFSPolicy) Retain(ctx context.Context, snapshots []Snapshot) ([]string,
 func sortedSnapshotsAsc(snapshots []Snapshot) []Snapshot {
 	ordered := slices.Clone(snapshots)
 	slices.SortFunc(ordered, func(a, b Snapshot) int {
-		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+		if c := cmp.Compare(a.CreatedAt, b.CreatedAt); c != 0 {
 			return c
 		}
 		return cmp.Compare(a.ID, b.ID)
