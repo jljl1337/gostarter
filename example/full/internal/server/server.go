@@ -25,12 +25,11 @@ import (
 )
 
 const (
-	LiveDir       = "live"
-	SQLiteDir     = "db"
-	TempDir       = "tmp"
-	BackupDir     = "backup"
-	BackupCron    = "0 2 * * *"
-	RetentionCron = "0 3 * * *"
+	LiveDir    = "live"
+	SQLiteDir  = "db"
+	TempDir    = "tmp"
+	BackupDir  = "backup"
+	BackupCron = "0 0 * * *"
 )
 
 // NewServer creates a new server instance.
@@ -116,21 +115,12 @@ func NewServer(envFile string) (*server.Server, error) {
 	}
 
 	err = cronService.AddJob(
-		"backup.snapshot",
-		backupService.CreateSnapshotCron,
+		"backup",
+		backupService.BackupCron,
 		cron.WithCronSchedule(cron.CronSchedule{CronTab: BackupCron}),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to add backup snapshot cron job: %w", err)
-	}
-
-	err = cronService.AddJob(
-		"backup.retention",
-		backupService.ApplyRetentionCron,
-		cron.WithCronSchedule(cron.CronSchedule{CronTab: RetentionCron}),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to add backup retention cron job: %w", err)
+		return nil, fmt.Errorf("failed to add backup cron job: %w", err)
 	}
 
 	// Queue

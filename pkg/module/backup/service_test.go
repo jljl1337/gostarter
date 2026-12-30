@@ -688,6 +688,143 @@ func TestWithLocalBackend(t *testing.T) {
 	}
 }
 
+func TestBackupCreatesSnapshotAndAppliesRetention(t *testing.T) {
+	ctx := context.Background()
+	backend, err := NewLocalBackend(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocalBackend() error = %v", err)
+	}
+
+	seedSnapshot(t, ctx, backend, "old", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), "old-item")
+
+	service, err := NewService(
+		WithBackend(backend),
+		WithTempDir(t.TempDir()),
+		WithKeepLastPolicy(1),
+	)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	err = service.AddSource("test", sourceFunc(func(_ context.Context, _ string, tempDir string, _ []string) ([]string, error) {
+		writeTestFile(t, filepath.Join(tempDir, "new-item", "data.txt"), []byte("new"), 0o600)
+		return []string{"new-item"}, nil
+	}))
+	if err != nil {
+		t.Fatalf("AddSource() error = %v", err)
+	}
+
+	if err := service.Backup(ctx); err != nil {
+		t.Fatalf("Backup() error = %v", err)
+	}
+
+	ids, err := backend.ListSnapshots(ctx, "test")
+	if err != nil {
+		t.Fatalf("ListSnapshots() error = %v", err)
+	}
+	if len(ids) != 1 || ids[0] == "old" {
+		t.Fatalf("snapshots = %v, want only the new snapshot", ids)
+	}
+
+	items, err := backend.ListItems(ctx, "test")
+	if err != nil {
+		t.Fatalf("ListItems() error = %v", err)
+	}
+	if !slices.Equal(items, []string{"new-item"}) {
+		t.Fatalf("items = %v, want [new-item]", items)
+	}
+}
+
+func TestBackupStopsWhenSnapshotFails(t *testing.T) {
+	policyCalls := 0
+	policy := policyFunc(func(context.Context, []Snapshot) ([]string, error) {
+		policyCalls++
+		return nil, nil
+	})
+	service, err := NewService(
+		WithLocalBackend(t.TempDir()),
+		WithRetentionPolicy(policy),
+	)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+
+	if err := service.Backup(context.Background()); err == nil {
+		t.Fatalf("Backup() error = nil, want error")
+	}
+	if policyCalls != 0 {
+		t.Fatalf("policy calls = %d, want 0", policyCalls)
+	}
+}
+
+func TestBackupReturnsRetentionError(t *testing.T) {
+	ctx := context.Background()
+	backend, err := NewLocalBackend(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocalBackend() error = %v", err)
+	}
+	service, err := NewService(
+		WithBackend(backend),
+		WithTempDir(t.TempDir()),
+	)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	err = service.AddSource("test", sourceFunc(func(_ context.Context, _ string, tempDir string, _ []string) ([]string, error) {
+		writeTestFile(t, filepath.Join(tempDir, "item-a", "data.txt"), []byte("content"), 0o600)
+		return []string{"item-a"}, nil
+	}))
+	if err != nil {
+		t.Fatalf("AddSource() error = %v", err)
+	}
+
+	if err := service.Backup(ctx); err == nil || !strings.Contains(err.Error(), "no backup retention policy is configured") {
+		t.Fatalf("Backup() error = %v, want missing retention policy error", err)
+	}
+
+	ids, err := backend.ListSnapshots(ctx, "test")
+	if err != nil {
+		t.Fatalf("ListSnapshots() error = %v", err)
+	}
+	if len(ids) != 1 {
+		t.Fatalf("snapshots = %v, want one snapshot", ids)
+	}
+}
+
+func TestBackupCron(t *testing.T) {
+	ctx := context.Background()
+	backend, err := NewLocalBackend(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocalBackend() error = %v", err)
+	}
+	service, err := NewService(
+		WithBackend(backend),
+		WithTempDir(t.TempDir()),
+		WithKeepLastPolicy(1),
+	)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	err = service.AddSource("test", sourceFunc(func(_ context.Context, _ string, tempDir string, _ []string) ([]string, error) {
+		writeTestFile(t, filepath.Join(tempDir, "item-a", "data.txt"), []byte("content"), 0o600)
+		return []string{"item-a"}, nil
+	}))
+	if err != nil {
+		t.Fatalf("AddSource() error = %v", err)
+	}
+
+	if err := service.BackupCron(ctx); err != nil {
+		t.Fatalf("BackupCron() error = %v", err)
+	}
+
+	ids, err := backend.ListSnapshots(ctx, "test")
+	if err != nil {
+		t.Fatalf("ListSnapshots() error = %v", err)
+	}
+	if len(ids) != 1 {
+		t.Fatalf("snapshots = %v, want one snapshot", ids)
+	}
+}
+
 func TestWithKeepLastPolicy(t *testing.T) {
 	service, err := NewService(WithLocalBackend(t.TempDir()), WithKeepLastPolicy(2))
 	if err != nil {

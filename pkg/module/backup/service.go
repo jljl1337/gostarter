@@ -165,6 +165,23 @@ func (s *Service) AddSource(name string, source Source) error {
 	return nil
 }
 
+// Backup creates a snapshot and then applies the configured retention policy.
+func (s *Service) Backup(ctx context.Context) error {
+	if _, err := s.CreateSnapshot(ctx); err != nil {
+		return err
+	}
+	_, err := s.ApplyRetention(ctx)
+	return err
+}
+
+// BackupCron is the logged cron variant of Backup.
+func (s *Service) BackupCron(ctx context.Context) error {
+	if err := s.CreateSnapshotCron(ctx); err != nil {
+		return err
+	}
+	return s.ApplyRetentionCron(ctx)
+}
+
 func (s *Service) CreateSnapshotCron(ctx context.Context) error {
 	snapshot, err := s.CreateSnapshot(ctx)
 	if err != nil {
