@@ -29,7 +29,7 @@ type putItemErrorBackend struct {
 	*LocalBackend
 }
 
-func (b *putItemErrorBackend) PutItem(context.Context, string, string) error {
+func (b *putItemErrorBackend) PutItem(context.Context, string, string, string) error {
 	return errors.New("put item failed")
 }
 
@@ -37,7 +37,7 @@ type deleteSnapshotErrorBackend struct {
 	*LocalBackend
 }
 
-func (b *deleteSnapshotErrorBackend) DeleteSnapshot(context.Context, string) error {
+func (b *deleteSnapshotErrorBackend) DeleteSnapshot(context.Context, string, string) error {
 	return errors.New("delete snapshot failed")
 }
 
@@ -46,11 +46,11 @@ type deleteItemErrorBackend struct {
 	failItems map[string]bool
 }
 
-func (b *deleteItemErrorBackend) DeleteItem(ctx context.Context, name string) error {
+func (b *deleteItemErrorBackend) DeleteItem(ctx context.Context, source, name string) error {
 	if b.failItems[name] {
 		return errors.New("delete item failed")
 	}
-	return b.LocalBackend.DeleteItem(ctx, name)
+	return b.LocalBackend.DeleteItem(ctx, source, name)
 }
 
 func TestCreateSnapshotWithLocalBackend(t *testing.T) {
@@ -66,9 +66,10 @@ func TestCreateSnapshotWithLocalBackend(t *testing.T) {
 		gotExisting   []string
 	)
 
+	tempRoot := t.TempDir()
 	service, err := NewService(
 		WithBackend(backend),
-		WithTempDir(t.TempDir()),
+		WithTempDir(tempRoot),
 	)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -102,11 +103,15 @@ func TestCreateSnapshotWithLocalBackend(t *testing.T) {
 		t.Fatalf("source existingItems = %v, want empty", gotExisting)
 	}
 
+	wantTempDir := filepath.Join(tempRoot, "test")
+	if gotTempDir != wantTempDir {
+		t.Fatalf("source temp directory = %q, want %q", gotTempDir, wantTempDir)
+	}
 	if _, err := os.Stat(gotTempDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("source temp directory still exists: err = %v", err)
 	}
 
-	items, err := backend.ListItems(ctx)
+	items, err := backend.ListItems(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListItems() error = %v", err)
 	}
@@ -114,7 +119,7 @@ func TestCreateSnapshotWithLocalBackend(t *testing.T) {
 		t.Fatalf("items = %v, want [item-a]", items)
 	}
 
-	data, err := os.ReadFile(filepath.Join(backend.root, localItemsDir, "item-a", "data.txt"))
+	data, err := os.ReadFile(filepath.Join(backend.root, "test", localItemsDir, "item-a", "data.txt"))
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
@@ -122,7 +127,7 @@ func TestCreateSnapshotWithLocalBackend(t *testing.T) {
 		t.Fatalf("stored item content = %q, want content", data)
 	}
 
-	ids, err := backend.ListSnapshots(ctx)
+	ids, err := backend.ListSnapshots(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListSnapshots() error = %v", err)
 	}
@@ -140,7 +145,7 @@ func TestCreateSnapshotReusesExistingItem(t *testing.T) {
 
 	existingSrc := filepath.Join(t.TempDir(), "existing")
 	writeTestFile(t, filepath.Join(existingSrc, "original.txt"), []byte("original"), 0o600)
-	if err := backend.PutItem(ctx, "existing", existingSrc); err != nil {
+	if err := backend.PutItem(ctx, "test", "existing", existingSrc); err != nil {
 		t.Fatalf("PutItem() error = %v", err)
 	}
 
@@ -170,7 +175,7 @@ func TestCreateSnapshotReusesExistingItem(t *testing.T) {
 		t.Fatalf("snapshot.Items = %v", snapshot.Items)
 	}
 
-	data, err := os.ReadFile(filepath.Join(backend.root, localItemsDir, "existing", "original.txt"))
+	data, err := os.ReadFile(filepath.Join(backend.root, "test", localItemsDir, "existing", "original.txt"))
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
@@ -288,7 +293,7 @@ func TestCreateSnapshotValidation(t *testing.T) {
 			if tt.seedItem {
 				src := filepath.Join(t.TempDir(), "existing")
 				writeTestFile(t, filepath.Join(src, "data.txt"), []byte("original"), 0o600)
-				if err := backend.PutItem(ctx, "existing", src); err != nil {
+				if err := backend.PutItem(ctx, "test", "existing", src); err != nil {
 					t.Fatalf("PutItem() error = %v", err)
 				}
 			}
@@ -308,12 +313,14 @@ func TestCreateSnapshotValidation(t *testing.T) {
 				t.Fatalf("CreateSnapshot() error = %v, want containing %q", err, tt.wantErrPart)
 			}
 
-			ids, err := backend.ListSnapshots(ctx)
-			if err != nil {
-				t.Fatalf("ListSnapshots() error = %v", err)
-			}
-			if len(ids) != 0 {
-				t.Fatalf("snapshots after failed creation = %v, want empty", ids)
+			for _, named := range tt.sources {
+				ids, err := backend.ListSnapshots(ctx, named.name)
+				if err != nil {
+					t.Fatalf("ListSnapshots() error = %v", err)
+				}
+				if len(ids) != 0 {
+					t.Fatalf("snapshots for source %q after failed creation = %v, want empty", named.name, ids)
+				}
 			}
 		})
 	}
@@ -343,7 +350,7 @@ func TestCreateSnapshotBackendPutFailure(t *testing.T) {
 		t.Fatalf("CreateSnapshot() error = %v, want put item failure", err)
 	}
 
-	ids, err := local.ListSnapshots(ctx)
+	ids, err := local.ListSnapshots(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListSnapshots() error = %v", err)
 	}
@@ -388,6 +395,7 @@ func TestApplyRetentionKeepLastAndItemCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
+	addTestSource(t, service)
 
 	result, err := service.ApplyRetention(ctx)
 	if err != nil {
@@ -403,7 +411,7 @@ func TestApplyRetentionKeepLastAndItemCleanup(t *testing.T) {
 		t.Fatalf("DeletedItems = %v, want [only-s1 only-s2]", result.DeletedItems)
 	}
 
-	ids, err := backend.ListSnapshots(ctx)
+	ids, err := backend.ListSnapshots(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListSnapshots() error = %v", err)
 	}
@@ -411,7 +419,7 @@ func TestApplyRetentionKeepLastAndItemCleanup(t *testing.T) {
 		t.Fatalf("remaining snapshots = %v, want [s3 s4]", ids)
 	}
 
-	items, err := backend.ListItems(ctx)
+	items, err := backend.ListItems(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListItems() error = %v", err)
 	}
@@ -446,6 +454,7 @@ func TestApplyRetentionAlwaysRetainsNewest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
+	addTestSource(t, service)
 
 	result, err := service.ApplyRetention(ctx)
 	if err != nil {
@@ -458,7 +467,7 @@ func TestApplyRetentionAlwaysRetainsNewest(t *testing.T) {
 		t.Fatalf("DeletedSnapshots = %v, want [s1]", result.DeletedSnapshots)
 	}
 
-	items, err := backend.ListItems(ctx)
+	items, err := backend.ListItems(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListItems() error = %v", err)
 	}
@@ -501,19 +510,20 @@ func TestApplyRetentionRejectsInvalidPolicyResults(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewService() error = %v", err)
 			}
+			addTestSource(t, service)
 
 			if _, err := service.ApplyRetention(ctx); err == nil {
 				t.Fatalf("ApplyRetention() error = nil, want error")
 			}
 
-			ids, err := backend.ListSnapshots(ctx)
+			ids, err := backend.ListSnapshots(ctx, "test")
 			if err != nil {
 				t.Fatalf("ListSnapshots() error = %v", err)
 			}
 			if !slices.Equal(ids, []string{"s1", "s2"}) {
 				t.Fatalf("snapshots after failed retention = %v, want unchanged", ids)
 			}
-			items, err := backend.ListItems(ctx)
+			items, err := backend.ListItems(ctx, "test")
 			if err != nil {
 				t.Fatalf("ListItems() error = %v", err)
 			}
@@ -558,12 +568,13 @@ func TestApplyRetentionManifestDeleteFailureKeepsItems(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
+	addTestSource(t, service)
 
 	if _, err := service.ApplyRetention(ctx); err == nil || !strings.Contains(err.Error(), "delete snapshot failed") {
 		t.Fatalf("ApplyRetention() error = %v, want delete snapshot failure", err)
 	}
 
-	items, err := local.ListItems(ctx)
+	items, err := local.ListItems(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListItems() error = %v", err)
 	}
@@ -594,6 +605,7 @@ func TestApplyRetentionRetriesItemCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
+	addTestSource(t, service)
 
 	result, err := service.ApplyRetention(ctx)
 	if err == nil || !strings.Contains(err.Error(), "delete item failed") {
@@ -612,7 +624,7 @@ func TestApplyRetentionRetriesItemCleanup(t *testing.T) {
 		t.Fatalf("second DeletedItems = %v, want [one]", result.DeletedItems)
 	}
 
-	items, err := local.ListItems(ctx)
+	items, err := local.ListItems(ctx, "test")
 	if err != nil {
 		t.Fatalf("ListItems() error = %v", err)
 	}
@@ -630,7 +642,7 @@ func TestApplyRetentionSweepsOrphanItemsWithoutSnapshots(t *testing.T) {
 
 	src := filepath.Join(t.TempDir(), "orphan")
 	writeTestFile(t, filepath.Join(src, "data.txt"), []byte("x"), 0o600)
-	if err := backend.PutItem(ctx, "orphan", src); err != nil {
+	if err := backend.PutItem(ctx, "test", "orphan", src); err != nil {
 		t.Fatalf("PutItem() error = %v", err)
 	}
 
@@ -642,6 +654,7 @@ func TestApplyRetentionSweepsOrphanItemsWithoutSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
+	addTestSource(t, service)
 
 	result, err := service.ApplyRetention(ctx)
 	if err != nil {
@@ -661,9 +674,12 @@ func TestWithLocalBackend(t *testing.T) {
 	if _, ok := service.backend.(*LocalBackend); !ok {
 		t.Fatalf("backend = %T, want *LocalBackend", service.backend)
 	}
-	for _, subdir := range []string{localItemsDir, localSnapshotsDir, localTmpDir} {
-		if _, err := os.Stat(filepath.Join(dir, subdir)); err != nil {
-			t.Fatalf("Stat(%s) error = %v", subdir, err)
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("Stat(root) error = %v", err)
+	}
+	for _, subdir := range []string{localItemsDir, localSnapshotsDir, ".tmp"} {
+		if _, err := os.Stat(filepath.Join(dir, subdir)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Stat(%s) error = %v, want not exist", subdir, err)
 		}
 	}
 
@@ -711,7 +727,8 @@ func TestWithGFSPolicy(t *testing.T) {
 func seedSnapshot(t *testing.T, ctx context.Context, backend Backend, id string, createdAt time.Time, items ...string) {
 	t.Helper()
 
-	existing, err := backend.ListItems(ctx)
+	const source = "test"
+	existing, err := backend.ListItems(ctx, source)
 	if err != nil {
 		t.Fatalf("ListItems() error = %v", err)
 	}
@@ -726,7 +743,7 @@ func seedSnapshot(t *testing.T, ctx context.Context, backend Backend, id string,
 		}
 		src := filepath.Join(t.TempDir(), item)
 		writeTestFile(t, filepath.Join(src, "data.txt"), []byte(item), 0o600)
-		if err := backend.PutItem(ctx, item, src); err != nil {
+		if err := backend.PutItem(ctx, source, item, src); err != nil {
 			t.Fatalf("PutItem(%s) error = %v", item, err)
 		}
 	}
@@ -739,7 +756,17 @@ func seedSnapshot(t *testing.T, ctx context.Context, backend Backend, id string,
 	if err != nil {
 		t.Fatalf("encodeManifest() error = %v", err)
 	}
-	if err := backend.PutSnapshot(ctx, id, manifest); err != nil {
+	if err := backend.PutSnapshot(ctx, source, id, manifest); err != nil {
 		t.Fatalf("PutSnapshot(%s) error = %v", id, err)
+	}
+}
+
+func addTestSource(t *testing.T, service *Service) {
+	t.Helper()
+	err := service.AddSource("test", sourceFunc(func(context.Context, string, string, []string) ([]string, error) {
+		return nil, errors.New("unexpected backup call")
+	}))
+	if err != nil {
+		t.Fatalf("AddSource() error = %v", err)
 	}
 }

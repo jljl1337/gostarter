@@ -145,6 +145,9 @@ func (s *Service) AddSource(name string, source Source) error {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("backup source name cannot be empty")
 	}
+	if err := validatePathComponent(name); err != nil {
+		return fmt.Errorf("invalid backup source name %q: %w", name, err)
+	}
 	if source == nil {
 		return fmt.Errorf("backup source cannot be nil")
 	}
@@ -187,18 +190,31 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("no backup sources are registered")
 	}
 
-	existingItems, err := s.backend.ListItems(ctx)
-	if err != nil {
-		return Snapshot{}, fmt.Errorf("failed to list existing backup items: %w", err)
+	type sourceState struct {
+		named         namedSource
+		existingItems []string
+		existingSet   map[string]struct{}
 	}
-	existingItems = sortedUnique(existingItems)
-	existingSet := make(map[string]struct{}, len(existingItems))
 
-	for _, item := range existingItems {
-		if err := validatePathComponent(item); err != nil {
-			return Snapshot{}, fmt.Errorf("backend contains invalid item name %q: %w", item, err)
+	states := make([]sourceState, 0, len(sources))
+	for _, named := range sources {
+		existingItems, err := s.backend.ListItems(ctx, named.name)
+		if err != nil {
+			return Snapshot{}, fmt.Errorf("failed to list existing backup items for source %q: %w", named.name, err)
 		}
-		existingSet[item] = struct{}{}
+		existingItems = sortedUnique(existingItems)
+		existingSet := make(map[string]struct{}, len(existingItems))
+		for _, item := range existingItems {
+			if err := validatePathComponent(item); err != nil {
+				return Snapshot{}, fmt.Errorf("backend source %q contains invalid item name %q: %w", named.name, item, err)
+			}
+			existingSet[item] = struct{}{}
+		}
+		states = append(states, sourceState{
+			named:         named,
+			existingItems: existingItems,
+			existingSet:   existingSet,
+		})
 	}
 
 	snapshotID := s.newSnapshotID()
@@ -209,13 +225,13 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 	if err := os.MkdirAll(s.tempRoot, 0o700); err != nil {
 		return Snapshot{}, fmt.Errorf("failed to create backup temporary root: %w", err)
 	}
-	workspace, err := os.MkdirTemp(s.tempRoot, "gostarter-backup-*")
-	if err != nil {
-		return Snapshot{}, fmt.Errorf("failed to create snapshot workspace: %w", err)
-	}
+
+	var sourceTempDirs []string
 	defer func() {
-		if err := os.RemoveAll(workspace); err != nil {
-			log.Warnf("Failed to remove backup workspace %s: %v", workspace, err)
+		for _, dir := range sourceTempDirs {
+			if err := os.RemoveAll(dir); err != nil {
+				log.Warnf("Failed to remove backup source temp directory %s: %v", dir, err)
+			}
 		}
 	}()
 
@@ -228,20 +244,26 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 	var (
 		pending       []pendingItem
 		snapshotItems []string
+		sourceItems   = make(map[string][]string, len(sources))
 		claimed       = make(map[string]string)
 	)
 
-	for i, named := range sources {
+	for _, state := range states {
 		if err := ctx.Err(); err != nil {
 			return Snapshot{}, err
 		}
 
-		sourceTempDir := filepath.Join(workspace, fmt.Sprintf("source-%d", i))
-		if err := os.Mkdir(sourceTempDir, 0o700); err != nil {
-			return Snapshot{}, fmt.Errorf("failed to create workspace for backup source %q: %w", named.name, err)
+		named := state.named
+		sourceTempDir := filepath.Join(s.tempRoot, named.name)
+		if err := os.RemoveAll(sourceTempDir); err != nil {
+			return Snapshot{}, fmt.Errorf("failed to clear temp directory for backup source %q: %w", named.name, err)
 		}
+		if err := os.MkdirAll(sourceTempDir, 0o700); err != nil {
+			return Snapshot{}, fmt.Errorf("failed to create temp directory for backup source %q: %w", named.name, err)
+		}
+		sourceTempDirs = append(sourceTempDirs, sourceTempDir)
 
-		items, err := named.source.Backup(ctx, snapshotID, sourceTempDir, slices.Clone(existingItems))
+		items, err := named.source.Backup(ctx, snapshotID, sourceTempDir, slices.Clone(state.existingItems))
 		if err != nil {
 			return Snapshot{}, fmt.Errorf("backup source %q failed: %w", named.name, err)
 		}
@@ -256,7 +278,7 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 			}
 			claimed[item] = named.name
 
-			_, exists := existingSet[item]
+			_, exists := state.existingSet[item]
 			if !exists {
 				expectedNew[item] = struct{}{}
 				pending = append(pending, pendingItem{
@@ -267,18 +289,19 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 			}
 
 			snapshotItems = append(snapshotItems, item)
+			sourceItems[named.name] = append(sourceItems[named.name], item)
 		}
 
 		entries, err := os.ReadDir(sourceTempDir)
 		if err != nil {
-			return Snapshot{}, fmt.Errorf("failed to inspect workspace for backup source %q: %w", named.name, err)
+			return Snapshot{}, fmt.Errorf("failed to inspect temp directory for backup source %q: %w", named.name, err)
 		}
 
 		staged := make(map[string]struct{}, len(entries))
 		for _, entry := range entries {
 			staged[entry.Name()] = struct{}{}
 			if _, expected := expectedNew[entry.Name()]; !expected {
-				if _, existing := existingSet[entry.Name()]; existing {
+				if _, existing := state.existingSet[entry.Name()]; existing {
 					return Snapshot{}, fmt.Errorf("backup source %q staged existing item %q", named.name, entry.Name())
 				}
 				return Snapshot{}, fmt.Errorf("backup source %q created unexpected item %q", named.name, entry.Name())
@@ -302,7 +325,7 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 		if err := ctx.Err(); err != nil {
 			return Snapshot{}, err
 		}
-		if err := s.backend.PutItem(ctx, item.name, item.path); err != nil {
+		if err := s.backend.PutItem(ctx, item.source, item.name, item.path); err != nil {
 			return Snapshot{}, fmt.Errorf("failed to store item %q from backup source %q: %w", item.name, item.source, err)
 		}
 	}
@@ -313,12 +336,27 @@ func (s *Service) CreateSnapshot(ctx context.Context) (Snapshot, error) {
 		Items:     sortedUnique(snapshotItems),
 	}
 
-	manifest, err := encodeManifest(snapshot)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if err := s.backend.PutSnapshot(ctx, snapshot.ID, manifest); err != nil {
-		return Snapshot{}, fmt.Errorf("failed to store backup snapshot %q: %w", snapshot.ID, err)
+	var writtenSources []string
+	for _, named := range sources {
+		sourceSnapshot := Snapshot{
+			ID:        snapshot.ID,
+			CreatedAt: snapshot.CreatedAt,
+			Items:     sortedUnique(sourceItems[named.name]),
+		}
+		manifest, err := encodeManifest(sourceSnapshot)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if err := s.backend.PutSnapshot(ctx, named.name, snapshot.ID, manifest); err != nil {
+			for _, written := range writtenSources {
+				cleanupCtx := context.WithoutCancel(ctx)
+				if cleanupErr := s.backend.DeleteSnapshot(cleanupCtx, written, snapshot.ID); cleanupErr != nil {
+					log.Warnf("Failed to roll back backup snapshot %s for source %q: %v", snapshot.ID, written, cleanupErr)
+				}
+			}
+			return Snapshot{}, fmt.Errorf("failed to store backup snapshot %q for source %q: %w", snapshot.ID, named.name, err)
+		}
+		writtenSources = append(writtenSources, named.name)
 	}
 
 	return snapshot, nil
@@ -426,33 +464,93 @@ func decodeManifest(id string, data []byte) (Snapshot, error) {
 	return manifest.Snapshot, nil
 }
 
-func (s *Service) listSnapshots(ctx context.Context) ([]Snapshot, error) {
-	ids, err := s.backend.ListSnapshots(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list backup snapshots: %w", err)
-	}
-	ids = sortedUnique(ids)
+type snapshotRecord struct {
+	Snapshot
+	sourceItems map[string][]string
+}
 
-	snapshots := make([]Snapshot, 0, len(ids))
-	for _, id := range ids {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if err := validatePathComponent(id); err != nil {
-			return nil, fmt.Errorf("backend contains invalid snapshot ID %q: %w", id, err)
-		}
-		data, err := s.backend.GetSnapshot(ctx, id)
+func (s *Service) listSnapshotRecords(ctx context.Context) ([]snapshotRecord, error) {
+	sources := s.copySources()
+	byID := make(map[string]map[string]Snapshot)
+
+	for _, named := range sources {
+		ids, err := s.backend.ListSnapshots(ctx, named.name)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read backup snapshot %q: %w", id, err)
+			return nil, fmt.Errorf("failed to list backup snapshots for source %q: %w", named.name, err)
 		}
-		snapshot, err := decodeManifest(id, data)
-		if err != nil {
-			return nil, err
+		for _, id := range sortedUnique(ids) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if err := validatePathComponent(id); err != nil {
+				return nil, fmt.Errorf("backend source %q contains invalid snapshot ID %q: %w", named.name, id, err)
+			}
+			data, err := s.backend.GetSnapshot(ctx, named.name, id)
+			if err != nil {
+				return nil, fmt.Errorf("failed to read backup snapshot %q for source %q: %w", id, named.name, err)
+			}
+			snapshot, err := decodeManifest(id, data)
+			if err != nil {
+				return nil, fmt.Errorf("source %q: %w", named.name, err)
+			}
+			if byID[id] == nil {
+				byID[id] = make(map[string]Snapshot, len(sources))
+			}
+			byID[id][named.name] = snapshot
 		}
-		snapshots = append(snapshots, snapshot)
 	}
 
-	return sortedSnapshotsAsc(snapshots), nil
+	snapshots := make([]Snapshot, 0, len(byID))
+	sourceItemsByID := make(map[string]map[string][]string, len(byID))
+	for id, snapshotsBySource := range byID {
+		if len(snapshotsBySource) != len(sources) {
+			for _, named := range sources {
+				if _, exists := snapshotsBySource[named.name]; !exists {
+					return nil, fmt.Errorf("backup snapshot %q is missing for source %q", id, named.name)
+				}
+			}
+		}
+
+		var (
+			createdAt   string
+			items       []string
+			sourceItems = make(map[string][]string, len(sources))
+			itemSource  = make(map[string]string)
+		)
+		for _, named := range sources {
+			snapshot := snapshotsBySource[named.name]
+			if createdAt == "" {
+				createdAt = snapshot.CreatedAt
+			} else if snapshot.CreatedAt != createdAt {
+				return nil, fmt.Errorf("backup snapshot %q has inconsistent creation times across sources", id)
+			}
+			for _, item := range snapshot.Items {
+				if previous, exists := itemSource[item]; exists {
+					return nil, fmt.Errorf("backup snapshot %q contains item %q in both source %q and %q", id, item, previous, named.name)
+				}
+				itemSource[item] = named.name
+				items = append(items, item)
+			}
+			sourceItems[named.name] = slices.Clone(snapshot.Items)
+		}
+
+		snapshots = append(snapshots, Snapshot{
+			ID:        id,
+			CreatedAt: createdAt,
+			Items:     sortedUnique(items),
+		})
+		sourceItemsByID[id] = sourceItems
+	}
+
+	ordered := sortedSnapshotsAsc(snapshots)
+	records := make([]snapshotRecord, len(ordered))
+	for i, snapshot := range ordered {
+		records[i] = snapshotRecord{
+			Snapshot:    snapshot,
+			sourceItems: sourceItemsByID[snapshot.ID],
+		}
+	}
+	return records, nil
 }
 
 func sortedUnique(values []string) []string {
@@ -493,9 +591,15 @@ func (s *Service) ApplyRetention(ctx context.Context) (RetentionResult, error) {
 		return result, fmt.Errorf("no backup retention policy is configured")
 	}
 
-	snapshots, err := s.listSnapshots(ctx)
+	records, err := s.listSnapshotRecords(ctx)
 	if err != nil {
 		return result, err
+	}
+
+	sources := s.copySources()
+	snapshots := make([]Snapshot, len(records))
+	for i, record := range records {
+		snapshots[i] = record.Snapshot
 	}
 
 	snapshotsToDelete := make(map[string]struct{})
@@ -536,48 +640,56 @@ func (s *Service) ApplyRetention(ctx context.Context) (RetentionResult, error) {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
-		if err := s.backend.DeleteSnapshot(ctx, snapshot.ID); err != nil {
-			return result, fmt.Errorf("failed to delete backup snapshot %q: %w", snapshot.ID, err)
+		for _, named := range sources {
+			if err := s.backend.DeleteSnapshot(ctx, named.name, snapshot.ID); err != nil {
+				return result, fmt.Errorf("failed to delete backup snapshot %q for source %q: %w", snapshot.ID, named.name, err)
+			}
 		}
 		result.DeletedSnapshots = append(result.DeletedSnapshots, snapshot.ID)
 	}
 
 	// Reload after manifest deletion so garbage collection only considers items
 	// referenced by snapshots that actually remain.
-	remaining, err := s.listSnapshots(ctx)
+	remaining, err := s.listSnapshotRecords(ctx)
 	if err != nil {
 		return result, fmt.Errorf("failed to reload snapshots for cleanup: %w", err)
 	}
-	for _, snapshot := range remaining {
-		result.RetainedSnapshots = append(result.RetainedSnapshots, snapshot.ID)
-	}
-
-	referenced := make(map[string]struct{})
-	for _, snapshot := range remaining {
-		for _, item := range snapshot.Items {
-			referenced[item] = struct{}{}
+	referenced := make(map[string]map[string]struct{}, len(sources))
+	for _, record := range remaining {
+		result.RetainedSnapshots = append(result.RetainedSnapshots, record.ID)
+		for source, items := range record.sourceItems {
+			if referenced[source] == nil {
+				referenced[source] = make(map[string]struct{}, len(items))
+			}
+			for _, item := range items {
+				referenced[source][item] = struct{}{}
+			}
 		}
-	}
-
-	items, err := s.backend.ListItems(ctx)
-	if err != nil {
-		return result, fmt.Errorf("failed to list backup items for cleanup: %w", err)
 	}
 
 	var deleteErrors []error
-	for _, item := range sortedUnique(items) {
-		if err := ctx.Err(); err != nil {
-			deleteErrors = append(deleteErrors, err)
+	for _, named := range sources {
+		items, err := s.backend.ListItems(ctx, named.name)
+		if err != nil {
+			return result, fmt.Errorf("failed to list backup items for cleanup for source %q: %w", named.name, err)
+		}
+		for _, item := range sortedUnique(items) {
+			if err := ctx.Err(); err != nil {
+				deleteErrors = append(deleteErrors, err)
+				break
+			}
+			if _, inUse := referenced[named.name][item]; inUse {
+				continue
+			}
+			if err := s.backend.DeleteItem(ctx, named.name, item); err != nil {
+				deleteErrors = append(deleteErrors, fmt.Errorf("failed to delete unreferenced backup item %q for source %q: %w", item, named.name, err))
+				continue
+			}
+			result.DeletedItems = append(result.DeletedItems, item)
+		}
+		if ctx.Err() != nil {
 			break
 		}
-		if _, inUse := referenced[item]; inUse {
-			continue
-		}
-		if err := s.backend.DeleteItem(ctx, item); err != nil {
-			deleteErrors = append(deleteErrors, fmt.Errorf("failed to delete unreferenced backup item %q: %w", item, err))
-			continue
-		}
-		result.DeletedItems = append(result.DeletedItems, item)
 	}
 
 	return result, errors.Join(deleteErrors...)
