@@ -144,8 +144,8 @@ func TestBackupPostgreSQLReturnsError(t *testing.T) {
 
 	tempDir := t.TempDir()
 	_, err = service.Backup(context.Background(), "snapshot-1", tempDir, nil)
-	if err == nil || !strings.Contains(err.Error(), "PostgreSQL") {
-		t.Fatalf("Backup() error = %v, want PostgreSQL unsupported error", err)
+	if err == nil || !strings.Contains(err.Error(), "only supported for SQLite") {
+		t.Fatalf("Backup() error = %v, want SQLite-only backup error", err)
 	}
 
 	entries, err := os.ReadDir(tempDir)

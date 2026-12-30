@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,19 +12,10 @@ import (
 	"github.com/jljl1337/gostarter/pkg/repository"
 )
 
-type backupEngine int
-
-const (
-	backupEngineUnknown backupEngine = iota
-	backupEngineSQLite
-	backupEnginePostgreSQL
-	backupEngineCustom
-)
-
 type Service struct {
 	dbByModuleName   map[string]*repository.Database
 	newDB            func(module string) (*repository.Database, error)
-	backupEngine     backupEngine
+	backupModuleDB   func(ctx context.Context, db *sql.DB, module, folder string) error
 	sqliteConfig     SQLiteConfig
 	postgresqlConfig PostgreSQLConfig
 }
@@ -83,12 +75,10 @@ func (s *Service) NewModuleDB(module string) (*repository.Database, error) {
 // after snapshotID containing a consistent copy of each module SQLite
 // database.
 func (s *Service) Backup(ctx context.Context, snapshotID, tempDir string, existingItems []string) ([]string, error) {
-	if s.backupEngine == backupEnginePostgreSQL {
-		return nil, fmt.Errorf("database backup is not supported for PostgreSQL")
-	}
-	if s.backupEngine != backupEngineSQLite {
+	if s.backupModuleDB == nil {
 		return nil, fmt.Errorf("database backup is only supported for SQLite")
 	}
+
 	if snapshotID == "" || snapshotID == "." || snapshotID == ".." || filepath.Base(snapshotID) != snapshotID {
 		return nil, fmt.Errorf("invalid backup snapshot ID %q", snapshotID)
 	}
@@ -113,13 +103,21 @@ func (s *Service) Backup(ctx context.Context, snapshotID, tempDir string, existi
 		}
 
 		db := s.dbByModuleName[module]
-		backupPath := filepath.Join(itemDir, module+".db")
-		if err := repository.BackupSQLiteDB(ctx, db.DB, backupPath); err != nil {
+		if err := s.backupModuleDB(ctx, db.DB, module, itemDir); err != nil {
 			return nil, fmt.Errorf("failed to back up database for module %s: %w", module, err)
 		}
 	}
 
 	return []string{snapshotID}, nil
+}
+
+func (s *Service) backupSQLiteModuleDB(ctx context.Context, db *sql.DB, module, folder string) error {
+	backupPath := filepath.Join(folder, module+".db")
+	if err := repository.BackupSQLiteDB(ctx, db, backupPath); err != nil {
+		return fmt.Errorf("failed to back up SQLite database: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Service) newSQLiteDB(module string) (*repository.Database, error) {
@@ -195,7 +193,8 @@ func WithSQLiteConfig(cfg SQLiteConfig) ServiceOption {
 
 		s.sqliteConfig = cfg
 		s.newDB = s.newSQLiteDB
-		s.backupEngine = backupEngineSQLite
+		s.backupModuleDB = s.backupSQLiteModuleDB
+
 		return nil
 	}
 }
@@ -208,7 +207,6 @@ func WithPostgreSQLConfig(cfg PostgreSQLConfig) ServiceOption {
 
 		s.postgresqlConfig = cfg
 		s.newDB = s.newPostgreSQLDB
-		s.backupEngine = backupEnginePostgreSQL
 
 		return nil
 	}
@@ -221,7 +219,19 @@ func WithNewDBFunc(newDB func(module string) (*repository.Database, error)) Serv
 		}
 
 		s.newDB = newDB
-		s.backupEngine = backupEngineCustom
+
+		return nil
+	}
+}
+
+func WithBackupModuleDBFunc(backupModuleDB func(ctx context.Context, db *sql.DB, module, folder string) error) ServiceOption {
+	return func(s *Service) error {
+		if backupModuleDB == nil {
+			return fmt.Errorf("backupModuleDB function cannot be nil")
+		}
+
+		s.backupModuleDB = backupModuleDB
+
 		return nil
 	}
 }
