@@ -9,6 +9,7 @@ import (
 
 	"github.com/jljl1337/gostarter/pkg/log"
 	"github.com/jljl1337/gostarter/pkg/module/auth"
+	"github.com/jljl1337/gostarter/pkg/module/backup"
 	"github.com/jljl1337/gostarter/pkg/module/cron"
 	"github.com/jljl1337/gostarter/pkg/module/database"
 	"github.com/jljl1337/gostarter/pkg/module/migration"
@@ -24,8 +25,11 @@ import (
 )
 
 const (
-	LiveDir   = "live"
-	SQLiteDir = "db"
+	LiveDir    = "live"
+	SQLiteDir  = "db"
+	TempDir    = "tmp"
+	BackupDir  = "backup"
+	BackupCron = "0 0 * * *"
 )
 
 // NewServer creates a new server instance.
@@ -94,6 +98,30 @@ func NewServer(envFile string) (*server.Server, error) {
 	cronController := cron.NewController(cronService)
 
 	lifecycles = append(lifecycles, cronController)
+
+	// Backup
+
+	backupService, err := backup.NewService(
+		backup.WithTempDir(filepath.Join(env.Variables.DataDir, TempDir, BackupDir)),
+		backup.WithLocalBackend(filepath.Join(env.Variables.DataDir, BackupDir)),
+		backup.WithGFSPolicy(7, 4, 12),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create backup service: %w", err)
+	}
+
+	if err := backupService.AddSource("database", databaseService); err != nil {
+		return nil, fmt.Errorf("failed to register database backup source: %w", err)
+	}
+
+	err = cronService.AddJob(
+		"backup",
+		backupService.BackupCron,
+		cron.WithCronSchedule(cron.CronSchedule{CronTab: BackupCron}),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add backup cron job: %w", err)
+	}
 
 	// Queue
 

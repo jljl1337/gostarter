@@ -57,7 +57,7 @@ run = [
 description = "Run the full example binary"
 depends = ["build_full"]
 run = [
-  "./full.out -env=test/sqlite.env",
+  "./full.out",
 ]
 
 [tasks.test_all]
