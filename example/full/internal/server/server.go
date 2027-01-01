@@ -212,6 +212,11 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	// Restful
 
+	crossOriginProtection, err := transport.CrossOriginProtection()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create cross-origin protection middleware: %w", err)
+	}
+
 	siteFS, err := fs.Sub(web.SiteParentFS, "site")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get site directory: %w", err)
@@ -231,7 +236,7 @@ func NewServer(envFile string) (*server.Server, error) {
 		restful.WithAPIMiddleware(
 			transport.Recovery(),
 			transport.CORS(transport.CORSConfig{}),
-			http.NewCrossOriginProtection().Handler,
+			crossOriginProtection,
 			transport.ClientIPFromXForwardedFor(),
 			transport.ClientIPFromXRealIP(),
 			transport.ClientIPFromRemoteAddr(),
