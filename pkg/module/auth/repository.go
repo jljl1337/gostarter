@@ -28,13 +28,12 @@ func (a account) ToPublic() Account {
 }
 
 type session struct {
-	ID        string  `db:"id"`
-	AccountID *string `db:"account_id"`
-	Token     string  `db:"token"`
-	CSRFToken string  `db:"csrf_token"`
-	ExpiresAt string  `db:"expires_at"`
-	CreatedAt string  `db:"created_at"`
-	UpdatedAt string  `db:"updated_at"`
+	ID        string `db:"id"`
+	AccountID string `db:"account_id"`
+	Token     string `db:"token"`
+	ExpiresAt string `db:"expires_at"`
+	CreatedAt string `db:"created_at"`
+	UpdatedAt string `db:"updated_at"`
 }
 
 func (s session) ToPublic() Session {
@@ -282,7 +281,6 @@ func (r *defaultRepository) InsertSession(ctx context.Context, session session) 
 				id,
 				account_id,
 				token,
-				csrf_token,
 				expires_at,
 				created_at,
 				updated_at
@@ -290,7 +288,6 @@ func (r *defaultRepository) InsertSession(ctx context.Context, session session) 
 				:id,
 				:account_id,
 				:token,
-				:csrf_token,
 				:expires_at,
 				:created_at,
 				:updated_at

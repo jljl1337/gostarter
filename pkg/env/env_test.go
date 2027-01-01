@@ -213,7 +213,7 @@ func TestScreamingSnakeCase(t *testing.T) {
 		{name: "camel case", field: "LiveDataDir", want: "LIVE_DATA_DIR"},
 		{name: "acronym before word", field: "HTTPServerURL", want: "HTTP_SERVER_URL"},
 		{name: "trailing acronym", field: "CORSOrigins", want: "CORS_ORIGINS"},
-		{name: "embedded acronym", field: "CSRFTokenLength", want: "CSRF_TOKEN_LENGTH"},
+		{name: "embedded acronym", field: "HTMLParser", want: "HTML_PARSER"},
 		{name: "acronym suffix", field: "APIKey", want: "API_KEY"},
 		{name: "consecutive capitals", field: "UserID", want: "USER_ID"},
 		{name: "digit", field: "Int8", want: "INT8"},

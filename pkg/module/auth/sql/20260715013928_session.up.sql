@@ -1,8 +1,7 @@
 CREATE TABLE session (
     id TEXT NOT NULL,
-    account_id TEXT,
+    account_id TEXT NOT NULL,
     token TEXT NOT NULL,
-    csrf_token TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,

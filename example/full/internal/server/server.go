@@ -25,11 +25,10 @@ import (
 )
 
 const (
-	LiveDir    = "live"
-	SQLiteDir  = "db"
-	TempDir    = "tmp"
-	BackupDir  = "backup"
-	BackupCron = "0 0 * * *"
+	LiveDir   = "live"
+	SQLiteDir = "db"
+	TempDir   = "tmp"
+	BackupDir = "backup"
 )
 
 // NewServer creates a new server instance.
@@ -115,9 +114,9 @@ func NewServer(envFile string) (*server.Server, error) {
 	}
 
 	err = cronService.AddJob(
-		"backup",
+		"backup.backup",
 		backupService.BackupCron,
-		cron.WithCronSchedule(cron.CronSchedule{CronTab: BackupCron}),
+		cron.WithCronSchedule(cron.CronSchedule{CronTab: "0 0 * * *"}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to add backup cron job: %w", err)
@@ -213,6 +212,11 @@ func NewServer(envFile string) (*server.Server, error) {
 
 	// Restful
 
+	crossOriginProtection, err := transport.CrossOriginProtection()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create cross-origin protection middleware: %w", err)
+	}
+
 	siteFS, err := fs.Sub(web.SiteParentFS, "site")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get site directory: %w", err)
@@ -231,7 +235,8 @@ func NewServer(envFile string) (*server.Server, error) {
 		),
 		restful.WithAPIMiddleware(
 			transport.Recovery(),
-			transport.CORS(transport.CORSConfig{}),
+			transport.CORS(),
+			crossOriginProtection,
 			transport.ClientIPFromXForwardedFor(),
 			transport.ClientIPFromXRealIP(),
 			transport.ClientIPFromRemoteAddr(),

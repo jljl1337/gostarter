@@ -11,7 +11,6 @@ const isPrivileged = (account) => account?.role === "owner" || account?.role ===
 
 const state = {
     signedIn: false,
-    csrfToken: "",
     meta: null,
     account: null,
     notes: [],
@@ -54,10 +53,6 @@ async function apiFetch(path, options = {}) {
         headers.set("Content-Type", "application/json");
     }
 
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && state.csrfToken && !headers.has("X-CSRF-Token")) {
-        headers.set("X-CSRF-Token", state.csrfToken);
-    }
-
     const response = await fetch(`/api${path}`, {
         ...options,
         method,
@@ -92,12 +87,10 @@ async function loadMeta() {
 
 async function loadSession() {
     try {
-        const data = await apiFetch("/auth/csrf-token");
-        state.csrfToken = data.csrfToken || "";
+        await apiFetch("/accounts/me");
         state.signedIn = true;
         return true;
     } catch {
-        state.csrfToken = "";
         state.signedIn = false;
         state.account = null;
         state.notes = [];
@@ -123,11 +116,6 @@ async function loadAccounts() {
     return state.accounts;
 }
 
-async function prepareSignIn() {
-    const data = await apiFetch("/auth/pre-session", { method: "POST" });
-    state.csrfToken = data.csrfToken || "";
-}
-
 async function signUp(form) {
     await apiFetch("/auth/sign-up", {
         method: "POST",
@@ -139,16 +127,11 @@ async function signUp(form) {
 }
 
 async function signIn(form) {
-    if (!state.csrfToken) {
-        await prepareSignIn();
-    }
-
-    const data = await apiFetch("/auth/sign-in", {
+    await apiFetch("/auth/sign-in", {
         method: "POST",
         body: JSON.stringify(formValues(form)),
     });
 
-    state.csrfToken = data.csrfToken || state.csrfToken;
     state.signedIn = true;
     clearFlash();
     await loadMeta();
@@ -161,7 +144,6 @@ async function signIn(form) {
 async function signOut(path) {
     await apiFetch(path, { method: "POST" });
     state.signedIn = false;
-    state.csrfToken = "";
     state.account = null;
     state.notes = [];
     state.accounts = [];
@@ -189,7 +171,6 @@ async function updatePassword(form) {
 async function deleteAccount() {
     await apiFetch("/accounts/me", { method: "DELETE" });
     state.signedIn = false;
-    state.csrfToken = "";
     state.account = null;
     state.notes = [];
     state.accounts = [];

@@ -29,9 +29,6 @@ const (
 	DefaultSessionTokenCharset               = alphanumericCharset
 	DefaultSessionLifetimeMin                = 60 * 24 * 7 // 7 days
 	DefaultSessionRefreshThresholdMin        = 60 * 24     // 1 day
-	DefaultPreSessionLifetimeMin             = 15
-	DefaultCSRFTokenLength                   = 32
-	DefaultCSRFTokenCharset                  = alphanumericCharset
 )
 
 var (
@@ -49,11 +46,11 @@ type Account struct {
 }
 
 type Session struct {
-	ID        string  `json:"id"`
-	AccountID *string `json:"accountID"`
-	ExpiresAt string  `json:"expiresAt"`
-	CreatedAt string  `json:"createdAt"`
-	UpdatedAt string  `json:"updatedAt"`
+	ID        string `json:"id"`
+	AccountID string `json:"accountID"`
+	ExpiresAt string `json:"expiresAt"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
 }
 
 type Service struct {
@@ -76,9 +73,6 @@ type Service struct {
 	// Refresh the session if it has less than this number of minutes remaining
 	// before expiration.
 	sessionRefreshThresholdMin int
-	preSessionLifetimeMin      int
-	csrfTokenLength            int
-	csrfTokenCharset           string
 }
 
 // NewService returns [*Service] with the given [*repository.Database]
@@ -124,9 +118,6 @@ func NewService(db *repository.Database, options ...ServiceOption) (*Service, er
 		sessionTokenCharset:        DefaultSessionTokenCharset,
 		sessionLifetimeMin:         DefaultSessionLifetimeMin,
 		sessionRefreshThresholdMin: DefaultSessionRefreshThresholdMin,
-		preSessionLifetimeMin:      DefaultPreSessionLifetimeMin,
-		csrfTokenLength:            DefaultCSRFTokenLength,
-		csrfTokenCharset:           DefaultCSRFTokenCharset,
 	}
 
 	for _, option := range options {
@@ -201,24 +192,14 @@ func (s *Service) FindAccountByID(ctx context.Context, accountID string) (*Accou
 	return &publicAccount, nil
 }
 
-// VerifySession verifies the session token and CSRF token, and returns the
-// associated account and session if valid respectively.
-//
-// The [CSRFToken] parameter can be an empty string, in which case the CSRF
-// token will not be verified, as GET requests do not require CSRF protection.
-// Other requests that modify state (POST, PUT, DELETE, etc.) without a CSRF
-// token must be rejected before this function is called.
-//
-// Note that a pre-session is also considered valid if the session token and
-// CSRF token match, and the pre-session has not expired. In this case, the
-// returned account will be [nil], and the session will be a pre-session.
+// VerifySession verifies the session token and returns the associated account
+// and session if valid.
 //
 // A session is refreshed only if it has less than
-// [Service.sessionRefreshThresholdMin] minutes remaining before expiration,
-// and the session is not a pre-session.
+// [Service.sessionRefreshThresholdMin] minutes remaining before expiration.
 //
-// If the (pre-)session is invalid, [ErrUnauthorized] is returned.
-func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken string) (*Account, *Session, error) {
+// If the session is invalid, [ErrUnauthorized] is returned.
+func (s *Service) VerifySession(ctx context.Context, sessionToken string) (*Account, *Session, error) {
 	readRepo, err := s.newRepository(s.db)
 	if err != nil {
 		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
@@ -233,11 +214,6 @@ func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken str
 		return nil, nil, ErrUnauthorized
 	}
 
-	// CSRF token does not match
-	if CSRFToken != "" && session.CSRFToken != CSRFToken {
-		return nil, nil, ErrUnauthorized
-	}
-
 	// Check if session expired
 	now := generator.NowISO8601()
 	if session.ExpiresAt < now {
@@ -245,11 +221,6 @@ func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken str
 	}
 
 	publicSession := session.ToPublic()
-
-	// If the session is not associated with an account, return the session only.
-	if session.AccountID == nil {
-		return nil, &publicSession, nil
-	}
 
 	refreshIfAfterExpiresAt := generator.MinutesFromNowISO8601(s.sessionRefreshThresholdMin)
 	if session.ExpiresAt < refreshIfAfterExpiresAt {
@@ -271,13 +242,13 @@ func (s *Service) VerifySession(ctx context.Context, sessionToken, CSRFToken str
 		}
 	}
 
-	account, err := readRepo.FindAccountByID(ctx, *session.AccountID)
+	account, err := readRepo.FindAccountByID(ctx, session.AccountID)
 	if err != nil {
 		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "failed to find account by ID: %w", err)
 	}
 
 	if account == nil {
-		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "account %s not found for session %s", *session.AccountID, session.ID)
+		return nil, nil, service.NewErrorf(service.ErrTypeInternal, "account %s not found for session %s", session.AccountID, session.ID)
 	}
 
 	publicAccount := account.ToPublic()
@@ -352,121 +323,57 @@ func (s *Service) SignUp(ctx context.Context, username, password string) error {
 	return nil
 }
 
-// CreatePreSession creates a pre-session with no associated user.
-// It returns a non-empty session token and CSRF token.
-func (s *Service) CreatePreSession(ctx context.Context) (string, string, error) {
-	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
-	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to create repo with transaction: %w", err)
-	}
-	defer rollback()
-
-	sessionID := s.newID()
-	sessionToken := generator.NewToken(s.sessionTokenLength, s.sessionTokenCharset)
-	CSRFToken := generator.NewToken(s.csrfTokenLength, s.csrfTokenCharset)
-	currentTime := generator.NowISO8601()
-	expiresAt := generator.MinutesFromNowISO8601(s.preSessionLifetimeMin)
-
-	if err := repo.InsertSession(ctx, session{
-		ID:        sessionID,
-		AccountID: nil,
-		Token:     sessionToken,
-		CSRFToken: CSRFToken,
-		ExpiresAt: expiresAt,
-		CreatedAt: currentTime,
-		UpdatedAt: currentTime,
-	}); err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to create pre-session: %w", err)
-	}
-
-	if err := commit(); err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to commit transaction: %w", err)
-	}
-
-	return sessionToken, CSRFToken, nil
-}
-
 type SignInParams struct {
-	PreSessionToken     string
-	PreSessionCSRFToken string
-	Username            string
-	Password            string
+	Username string
+	Password string
 }
 
 // SignIn authenticates a user and creates a new session.
-// It returns non-empty session token and CSRF token if the credentials are valid.
-func (s *Service) SignIn(ctx context.Context, arg SignInParams) (string, string, error) {
+// It returns a non-empty session token if the credentials are valid.
+func (s *Service) SignIn(ctx context.Context, arg SignInParams) (string, error) {
 	if arg.Username == "" {
-		return "", "", service.NewErrorf(service.ErrTypeUnprocessable, "username is required")
+		return "", service.NewErrorf(service.ErrTypeUnprocessable, "username is required")
 	}
 
 	repo, rollback, commit, err := s.newRepositoryTx(ctx, s.db, nil)
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to create repo with transaction: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to create repo with transaction: %w", err)
 	}
 	defer rollback()
-
-	// Validate pre-session
-	preSession, err := repo.FindSessionByToken(ctx, arg.PreSessionToken)
-
-	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to find pre-session by token: %w", err)
-	}
-
-	if preSession == nil {
-		log.Debug("Session not found")
-		return "", "", service.NewErrorf(service.ErrTypeUnauthorized, "invalid pre-session")
-	}
-
-	// Check if the pre-session is already associated with a user
-	if preSession.AccountID != nil {
-		log.Debug("Session is is not a pre-session")
-		return "", "", service.NewErrorf(service.ErrTypeUnauthorized, "invalid pre-session")
-	}
-
-	// CSRF token does not match
-	if preSession.CSRFToken != arg.PreSessionCSRFToken {
-		log.Debug("CSRF token does not match")
-		return "", "", service.NewErrorf(service.ErrTypeUnauthorized, "CSRF token does not match")
-	}
-
-	// Pre-session expired
-	now := generator.NowISO8601()
-	if preSession.ExpiresAt < now {
-		return "", "", service.NewErrorf(service.ErrTypeUnauthorized, "pre-session expired")
-	}
 
 	// Validate credentials
 	account, err := repo.FindAccountByUsername(ctx, arg.Username)
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to find account by username: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to find account by username: %w", err)
 	}
 
 	if account == nil {
 		log.Debug("Account not found")
-		return "", "", ErrInvalidCredentials
+		return "", ErrInvalidCredentials
 	}
 
 	valid, err := s.hashingManager.ComparePassword(account.PasswordHash, arg.Password)
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to compare password: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to compare password: %w", err)
 	}
 
 	if !valid {
 		log.Debug("Invalid password")
-		return "", "", ErrInvalidCredentials
+		return "", ErrInvalidCredentials
 	}
+
+	now := generator.NowISO8601()
 
 	// Rehash password if needed
 	needsRehash, err := s.hashingManager.CheckIfNeedsRehash(account.PasswordHash)
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to check if password needs rehash: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to check if password needs rehash: %w", err)
 	}
 
 	if needsRehash {
 		newHash, err := s.hashingManager.HashPassword(arg.Password)
 		if err != nil {
-			return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to rehash password: %w", err)
+			return "", service.NewErrorf(service.ErrTypeInternal, "failed to rehash password: %w", err)
 		}
 
 		err = repo.UpdateAccount(ctx, updateAccountParams{
@@ -475,42 +382,33 @@ func (s *Service) SignIn(ctx context.Context, arg SignInParams) (string, string,
 			UpdatedAt:    now,
 		})
 		if err != nil {
-			return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to update account password hash: %w", err)
+			return "", service.NewErrorf(service.ErrTypeInternal, "failed to update account password hash: %w", err)
 		}
-	}
-
-	// Deactivate the pre-session
-
-	err = repo.UpdateSessionByToken(ctx, preSession.Token, now, now)
-	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to deactivate pre-session: %w", err)
 	}
 
 	// Create a new session associated with the user
 
 	sessionID := s.newID()
 	sessionToken := generator.NewToken(s.sessionTokenLength, s.sessionTokenCharset)
-	CSRFToken := generator.NewToken(s.csrfTokenLength, s.csrfTokenCharset)
 	expiresAt := generator.MinutesFromNowISO8601(s.sessionLifetimeMin)
 
 	err = repo.InsertSession(ctx, session{
 		ID:        sessionID,
-		AccountID: &account.ID,
+		AccountID: account.ID,
 		Token:     sessionToken,
-		CSRFToken: CSRFToken,
 		ExpiresAt: expiresAt,
 		CreatedAt: now,
 		UpdatedAt: now,
 	})
 	if err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to create session: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to create session: %w", err)
 	}
 
 	if err := commit(); err != nil {
-		return "", "", service.NewErrorf(service.ErrTypeInternal, "failed to commit transaction: %w", err)
+		return "", service.NewErrorf(service.ErrTypeInternal, "failed to commit transaction: %w", err)
 	}
 
-	return sessionToken, CSRFToken, nil
+	return sessionToken, nil
 }
 
 func (s *Service) SignOut(ctx context.Context, sessionToken string) error {
@@ -555,30 +453,6 @@ func (s *Service) SignOutAllSession(ctx context.Context, accountID string) error
 	}
 
 	return nil
-}
-
-func (s *Service) FindCSRFToken(ctx context.Context, sessionToken string) (string, error) {
-	repo, err := s.newRepository(s.db)
-	if err != nil {
-		return "", service.NewErrorf(service.ErrTypeInternal, "failed to create repo: %w", err)
-	}
-
-	session, err := repo.FindSessionByToken(ctx, sessionToken)
-
-	if err != nil {
-		return "", service.NewErrorf(service.ErrTypeInternal, "failed to find session by token: %w", err)
-	}
-
-	if session == nil {
-		return "", service.NewErrorf(service.ErrTypeUnauthorized, "unauthorized")
-	}
-
-	// Check if pre-session is expired
-	if session.ExpiresAt < generator.NowISO8601() {
-		return "", service.NewErrorf(service.ErrTypeUnauthorized, "unauthorized")
-	}
-
-	return session.CSRFToken, nil
 }
 
 func (s *Service) UpdateUsername(ctx context.Context, account Account, newUsername string) error {
