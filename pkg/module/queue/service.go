@@ -194,6 +194,12 @@ func (s *Service) start(ctx context.Context) error {
 	return nil
 }
 
+func (s *Service) isRunning() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running
+}
+
 // stop cancels all workers and waits for them to exit or for ctx to expire.
 // Tasks interrupted by shutdown stay unfinished and resume on the next Start.
 func (s *Service) stop(ctx context.Context) error {

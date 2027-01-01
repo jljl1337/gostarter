@@ -20,6 +20,10 @@ func (c *Controller) Start(ctx context.Context) error {
 	return c.service.pingAll(ctx)
 }
 
+func (c *Controller) Ready(ctx context.Context) error {
+	return c.service.pingAll(ctx)
+}
+
 func (c *Controller) Stop(ctx context.Context) error {
 	return c.service.closeAll(ctx)
 }

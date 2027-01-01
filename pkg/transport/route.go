@@ -13,17 +13,6 @@ type Route struct {
 	Handler http.Handler
 }
 
-func HealthCheckRoute() Route {
-	return Route{
-		Pattern: "/health",
-		Handler: HealthCheckHandler(),
-	}
-}
-
-func HealthCheckHandler() http.Handler {
-	return TextHandler(http.StatusOK, "OK")
-}
-
 func JSONRoute(pattern string, statusCode int, body any) Route {
 	return Route{
 		Pattern: pattern,

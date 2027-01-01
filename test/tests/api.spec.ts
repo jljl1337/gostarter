@@ -48,6 +48,22 @@ async function signUpAndSignIn(request: APIRequestContext, username: string, acc
 }
 
 test.describe('Full example API', () => {
+  test('health probes', async ({ request }) => {
+    const live = await request.get('/livez');
+    expect(live.status()).toBe(200);
+    expect(await live.json()).toEqual({ status: 'ok' });
+
+    const ready = await request.get('/readyz');
+    expect(ready.status()).toBe(200);
+    const readyJson = await ready.json();
+    expect(readyJson.status).toBe('ok');
+    expect(readyJson.checks).toMatchObject({
+      database: 'ok',
+      queue: 'ok',
+      cron: 'ok',
+    });
+  });
+
   test('e2e test', async ({ request: baseRequest }) => {
     const username = `testuser${Math.floor(Math.random() * 9000) + 1000}`; // 4 digits -> stays within 3-20 chars
     let currentPassword = password;
