@@ -222,13 +222,21 @@ func NewServer(envFile string) (*server.Server, error) {
 		return nil, fmt.Errorf("failed to get site directory: %w", err)
 	}
 
+	readinessCheckers := []restful.ReadinessChecker{}
+	for _, lifecycle := range lifecycles {
+		if checker, ok := lifecycle.(restful.ReadinessChecker); ok {
+			readinessCheckers = append(readinessCheckers, checker)
+		}
+	}
+
 	restfulController, err := restful.NewController(
 		restful.WithPort(env.Variables.Port),
 		restful.WithRootSite(siteFS),
-		restful.WithAPIHealthCheckRoute(),
+		restful.WithRootLivezRoute(),
+		restful.WithRootReadyzRoute(readinessCheckers...),
 		restful.WithAPIJSONRoute("/meta", http.StatusOK, map[string]string{
-			"version":    env.Version,
-			"commit_sha": env.CommitSHA,
+			"version":   env.Version,
+			"commitSHA": env.CommitSHA,
 		}),
 		restful.WithAPIRouter(
 			routers...,

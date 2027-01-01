@@ -10,6 +10,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/jljl1337/gostarter/pkg/log"
 	"github.com/jljl1337/gostarter/pkg/transport"
@@ -35,15 +37,20 @@ type Controller struct {
 	apiMux         *http.ServeMux
 	apiMiddleware  transport.Middleware
 	errCh          chan error
+
+	ready             atomic.Bool
+	readinessCheckers []ReadinessChecker
+	readinessTimeout  time.Duration
 }
 
 func NewController(options ...ControllerOption) (*Controller, error) {
 	s := &Controller{
-		rootMux: http.NewServeMux(),
-		apiPath: DefaultAPIPath,
-		apiMux:  http.NewServeMux(),
-		port:    DefaultPort,
-		errCh:   make(chan error, 1),
+		rootMux:          http.NewServeMux(),
+		apiPath:          DefaultAPIPath,
+		apiMux:           http.NewServeMux(),
+		port:             DefaultPort,
+		errCh:            make(chan error, 1),
+		readinessTimeout: DefaultReadinessTimeout,
 	}
 
 	for _, option := range options {
@@ -181,10 +188,6 @@ func WithAPIPath(path string) ControllerOption {
 	}
 }
 
-func WithAPIHealthCheckRoute() ControllerOption {
-	return WithAPIRoute(transport.HealthCheckRoute())
-}
-
 func WithAPIJSONRoute(pattern string, statusCode int, body any) ControllerOption {
 	return WithAPIRoute(transport.JSONRoute(pattern, statusCode, body))
 }
@@ -256,8 +259,11 @@ func (s *Controller) Start(ctx context.Context) error {
 		return err
 	}
 
+	s.ready.Store(true)
+
 	go func() {
 		log.Infof("http server listening on %s", listener.Addr())
+		defer s.ready.Store(false)
 		if err := s.httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.errCh <- err // buffered, size 1
 		}
@@ -269,6 +275,8 @@ func (s *Controller) Start(ctx context.Context) error {
 // Stop gracefully drains connections until ctx expires, then forces them closed.
 // It is a no-op if Start never got as far as creating the http server.
 func (s *Controller) Stop(ctx context.Context) error {
+	s.ready.Store(false)
+
 	if s.httpServer == nil {
 		return nil
 	}

@@ -1,6 +1,9 @@
 package queue
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 type Controller struct {
 	service *Service
@@ -18,6 +21,16 @@ func (c *Controller) Name() string {
 
 func (c *Controller) Start(ctx context.Context) error {
 	return c.service.start(ctx)
+}
+
+func (c *Controller) Ready(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !c.service.isRunning() {
+		return errors.New("queue service is not running")
+	}
+	return nil
 }
 
 func (c *Controller) Stop(ctx context.Context) error {

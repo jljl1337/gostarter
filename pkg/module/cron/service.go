@@ -3,6 +3,7 @@ package cron
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/go-co-op/gocron/v2"
@@ -18,6 +19,9 @@ const (
 
 type Service struct {
 	scheduler gocron.Scheduler
+
+	mu      sync.Mutex
+	running bool
 }
 
 func NewService() (*Service, error) {
@@ -136,8 +140,20 @@ func safeCall(ctx context.Context, task func(context.Context) error) (err error)
 
 func (s *Service) start() {
 	s.scheduler.Start()
+	s.mu.Lock()
+	s.running = true
+	s.mu.Unlock()
+}
+
+func (s *Service) isRunning() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running
 }
 
 func (s *Service) stop(ctx context.Context) error {
+	s.mu.Lock()
+	s.running = false
+	s.mu.Unlock()
 	return s.scheduler.ShutdownWithContext(ctx)
 }

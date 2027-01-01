@@ -1,6 +1,9 @@
 package cron
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 type Controller struct {
 	service *Service
@@ -18,6 +21,16 @@ func (c *Controller) Name() string {
 
 func (c *Controller) Start(ctx context.Context) error {
 	c.service.start()
+	return nil
+}
+
+func (c *Controller) Ready(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !c.service.isRunning() {
+		return errors.New("cron scheduler is not running")
+	}
 	return nil
 }
 

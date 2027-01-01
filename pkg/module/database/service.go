@@ -160,9 +160,15 @@ func (s *Service) newPostgreSQLDB(module string) (*repository.Database, error) {
 }
 
 func (s *Service) pingAll(ctx context.Context) error {
-	for _, db := range s.dbByModuleName {
-		if err := db.PingContext(ctx); err != nil {
-			return fmt.Errorf("failed to start database service: %w", err)
+	moduleNames := make([]string, 0, len(s.dbByModuleName))
+	for module := range s.dbByModuleName {
+		moduleNames = append(moduleNames, module)
+	}
+	slices.Sort(moduleNames)
+
+	for _, module := range moduleNames {
+		if err := s.dbByModuleName[module].PingContext(ctx); err != nil {
+			return fmt.Errorf("failed to ping database for module %s: %w", module, err)
 		}
 	}
 
