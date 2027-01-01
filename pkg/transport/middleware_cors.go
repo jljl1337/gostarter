@@ -9,14 +9,14 @@ import (
 const (
 	DefaultAllowedOrigins = "*"
 	DefaultAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-	DefaultAllowedHeaders = "Accept, Authorization, Content-Type, X-CSRF-Token"
+	DefaultAllowedHeaders = "Accept, Authorization, Content-Type"
 	DefaultMaxAgeMin      = 600
 )
 
 type CORSConfig struct {
 	AllowedOrigins   []string // If empty, defaults to "*"
 	AllowedMethods   []string // If empty, defaults to "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-	AllowedHeaders   []string // If empty, defaults to "Accept, Authorization, Content-Type, X-CSRF-Token"
+	AllowedHeaders   []string // If empty, defaults to "Accept, Authorization, Content-Type"
 	AllowCredentials bool
 	MaxAgeMin        int // If zero or negative, defaults to 600 (10 minutes)
 }

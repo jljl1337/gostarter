@@ -25,11 +25,10 @@ import (
 )
 
 const (
-	LiveDir    = "live"
-	SQLiteDir  = "db"
-	TempDir    = "tmp"
-	BackupDir  = "backup"
-	BackupCron = "0 0 * * *"
+	LiveDir   = "live"
+	SQLiteDir = "db"
+	TempDir   = "tmp"
+	BackupDir = "backup"
 )
 
 // NewServer creates a new server instance.
@@ -115,9 +114,9 @@ func NewServer(envFile string) (*server.Server, error) {
 	}
 
 	err = cronService.AddJob(
-		"backup",
+		"backup.backup",
 		backupService.BackupCron,
-		cron.WithCronSchedule(cron.CronSchedule{CronTab: BackupCron}),
+		cron.WithCronSchedule(cron.CronSchedule{CronTab: "0 0 * * *"}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to add backup cron job: %w", err)
@@ -232,6 +231,7 @@ func NewServer(envFile string) (*server.Server, error) {
 		restful.WithAPIMiddleware(
 			transport.Recovery(),
 			transport.CORS(transport.CORSConfig{}),
+			http.NewCrossOriginProtection().Handler,
 			transport.ClientIPFromXForwardedFor(),
 			transport.ClientIPFromXRealIP(),
 			transport.ClientIPFromRemoteAddr(),

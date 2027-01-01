@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 const password = 'P@ssw0rd!';
 
-type Auth = { cookie: string; csrf: string };
+type Auth = { cookie: string };
 type Account = { id: string; username: string; role: string; createdAt: string };
 
 // Helper to build full url for API paths
@@ -16,7 +16,7 @@ function sessionCookieOf(response: { headers: () => Record<string, string | stri
 }
 
 function authOf(auth: Auth) {
-  return { cookie: auth.cookie, 'X-CSRF-Token': auth.csrf };
+  return { cookie: auth.cookie };
 }
 
 // Helper to sign up an account and sign it in, returns its session headers
@@ -30,17 +30,8 @@ async function signUpAndSignIn(request: APIRequestContext, username: string, acc
   });
   expect(signUp.status()).toBe(201);
 
-  const preSession = await request.post(api('/auth/pre-session'));
-  expect(preSession.status()).toBe(200);
-  const preSessionJson = await preSession.json();
-  expect(preSessionJson.csrfToken).toBeTruthy();
-  const preSessionCookie = sessionCookieOf(preSession);
-  expect(preSessionCookie).toContain('session_token');
-
   const signIn = await request.post(api('/auth/sign-in'), {
     headers: {
-      'X-CSRF-Token': preSessionJson.csrfToken,
-      cookie: preSessionCookie,
       'Content-Type': 'application/json',
     },
     data: JSON.stringify({
@@ -49,19 +40,14 @@ async function signUpAndSignIn(request: APIRequestContext, username: string, acc
     }),
   });
   expect(signIn.status()).toBe(200);
-  const signInJson = await signIn.json();
-  expect(signInJson.csrfToken).toBeTruthy();
 
   const sessionCookie = sessionCookieOf(signIn);
   expect(sessionCookie).toContain('session_token');
 
-  return { cookie: sessionCookie, csrf: signInJson.csrfToken };
+  return { cookie: sessionCookie };
 }
 
 test.describe('Full example API', () => {
-  let preSessionCookie: string | null = null;
-  let csrfToken: string | null = null;
-
   test('e2e test', async ({ request: baseRequest }) => {
     const username = `testuser${Math.floor(Math.random() * 9000) + 1000}`; // 4 digits -> stays within 3-20 chars
     let currentPassword = password;
@@ -75,25 +61,9 @@ test.describe('Full example API', () => {
     });
     expect(signUp.status()).toBe(201);
 
-    // Pre-session (expect cookie + csrf token)
-    const pre = await baseRequest.post(api('/auth/pre-session'));
-    expect(pre.status()).toBe(200);
-    const preJson = await pre.json();
-    expect(preJson.csrfToken).toBeTruthy();
-    csrfToken = preJson.csrfToken;
-
-    // collect pre-session cookie
-    const setCookieHeader = pre.headers()['set-cookie'];
-    expect(setCookieHeader).toBeTruthy();
-    // keep only the cookie name=value (strip attributes)
-    preSessionCookie = sessionCookieOf(pre);
-    expect(preSessionCookie).toContain('session_token');
-
-    // Sign in using pre-session cookie and CSRF header
+    // Sign in
     const signIn = await baseRequest.post(api('/auth/sign-in'), {
       headers: {
-        'X-CSRF-Token': csrfToken || '',
-        cookie: preSessionCookie || '',
         'Content-Type': 'application/json',
       },
       data: JSON.stringify({
@@ -102,8 +72,6 @@ test.describe('Full example API', () => {
       }),
     });
     expect(signIn.status()).toBe(200);
-    const signInJson = await signIn.json();
-    expect(signInJson.csrfToken).toBeTruthy();
     // collect active session cookie
     const activeCookie = signIn.headers()['set-cookie'];
     expect(activeCookie).toBeTruthy();
@@ -111,9 +79,8 @@ test.describe('Full example API', () => {
     const activeSessionCookie = sessionCookieOf(signIn);
     expect(activeSessionCookie).toContain('session_token');
 
-    // Use active session cookie + session CSRF token for subsequent authenticated requests
-    const sessionCsrf = signInJson.csrfToken;
-    const authHeaders = { cookie: activeSessionCookie, 'X-CSRF-Token': sessionCsrf };
+    // Use active session cookie for subsequent authenticated requests
+    const authHeaders = { cookie: activeSessionCookie };
 
     // Get current account
     const me = await baseRequest.get(api('/accounts/me'), { headers: authHeaders });
@@ -291,12 +258,6 @@ test.describe('Full example API', () => {
     const remainingNotes = await listNotesAfterDelete.json();
     expect(remainingNotes.find((note: { id: string }) => note.id === noteId)).toBeUndefined();
 
-    // Get CSRF token endpoint (should succeed)
-    const csrf = await baseRequest.get(api('/auth/csrf-token'), { headers: authHeaders });
-    expect(csrf.status()).toBe(200);
-    const csrfJson = await csrf.json();
-    expect(csrfJson.csrfToken).toBeTruthy();
-
     // Sign out
     const signOut = await baseRequest.post(api('/auth/sign-out'), { headers: authHeaders });
     expect(signOut.status()).toBe(200);
@@ -311,20 +272,8 @@ test.describe('Full example API', () => {
     expect(meAfterSignOut.status()).toBe(401);
 
     // Create a fresh session for delete-account coverage
-    const preAgain = await baseRequest.post(api('/auth/pre-session'));
-    expect(preAgain.status()).toBe(200);
-    const preAgainJson = await preAgain.json();
-    expect(preAgainJson.csrfToken).toBeTruthy();
-
-    const preAgainCookie = preAgain.headers()['set-cookie'];
-    expect(preAgainCookie).toBeTruthy();
-    const preAgainSessionCookie = sessionCookieOf(preAgain);
-    expect(preAgainSessionCookie).toContain('session_token');
-
     const signInAgain = await baseRequest.post(api('/auth/sign-in'), {
       headers: {
-        'X-CSRF-Token': preAgainJson.csrfToken,
-        cookie: preAgainSessionCookie,
         'Content-Type': 'application/json',
       },
       data: JSON.stringify({
@@ -333,15 +282,13 @@ test.describe('Full example API', () => {
       }),
     });
     expect(signInAgain.status()).toBe(200);
-    const signInAgainJson = await signInAgain.json();
-    expect(signInAgainJson.csrfToken).toBeTruthy();
 
     const activeAgainCookie = signInAgain.headers()['set-cookie'];
     expect(activeAgainCookie).toBeTruthy();
     const activeAgainSessionCookie = sessionCookieOf(signInAgain);
     expect(activeAgainSessionCookie).toContain('session_token');
 
-    const authHeadersAgain = { cookie: activeAgainSessionCookie, 'X-CSRF-Token': signInAgainJson.csrfToken };
+    const authHeadersAgain = { cookie: activeAgainSessionCookie };
 
     // Delete account
     const deleteAccount = await baseRequest.delete(api('/accounts/me'), { headers: authHeadersAgain });

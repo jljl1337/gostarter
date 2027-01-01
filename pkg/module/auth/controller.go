@@ -22,7 +22,6 @@ const (
 	DefaultSessionCookieSecure   = true
 	DefaultSessionCookieHTTPOnly = true
 	DefaultSessionCookieSameSite = http.SameSiteLaxMode
-	DefaultCSRFTokenHeaderName   = "X-CSRF-Token"
 )
 
 var (
@@ -31,10 +30,6 @@ var (
 		ErrInvalidCredentials: "auth.invalid_credentials",
 	}
 )
-
-type csrfTokenResponse struct {
-	CSRFToken string `json:"csrfToken"`
-}
 
 type Controller struct {
 	service         *Service
@@ -45,7 +40,6 @@ type Controller struct {
 	sessionCookieSecure   bool
 	sessionCookieHTTPOnly bool
 	sessionCookieSameSite http.SameSite
-	csrfTokenHeaderName   string
 }
 
 func NewController(service *Service) *Controller {
@@ -57,18 +51,15 @@ func NewController(service *Service) *Controller {
 		sessionCookieSecure:   DefaultSessionCookieSecure,
 		sessionCookieHTTPOnly: DefaultSessionCookieHTTPOnly,
 		sessionCookieSameSite: DefaultSessionCookieSameSite,
-		csrfTokenHeaderName:   DefaultCSRFTokenHeaderName,
 	}
 }
 
 func (c *Controller) Route() []transport.Route {
 	authMux := http.NewServeMux()
 	authMux.HandleFunc("POST /auth/sign-up", c.signUp)
-	authMux.HandleFunc("POST /auth/pre-session", c.preSession)
 	authMux.HandleFunc("POST /auth/sign-in", c.signIn)
 	authMux.HandleFunc("POST /auth/sign-out", c.AuthenticateFunc(c.signOut))
 	authMux.HandleFunc("POST /auth/sign-out-all", c.AuthenticateFunc(c.signOutAll))
-	authMux.HandleFunc("GET /auth/csrf-token", c.csrfToken)
 
 	accountMux := http.NewServeMux()
 	accountMux.HandleFunc("GET /accounts/me", c.AuthenticateFunc(c.findCurrentAccount))
@@ -161,16 +152,8 @@ func (c *Controller) VerifySessionFunc(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		// Get CSRF token from header
-		CSRFToken := r.Header.Get(c.csrfTokenHeaderName)
-
-		if CSRFToken == "" && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			transport.WriteMessagef(w, http.StatusUnauthorized, "CSRF token is required")
-			return
-		}
-
-		// Validate session token (and CSRF token)
-		account, session, err := c.service.VerifySession(r.Context(), cookie.Value, CSRFToken)
+		// Validate session token
+		account, session, err := c.service.VerifySession(r.Context(), cookie.Value)
 		if err != nil && !errors.Is(err, ErrUnauthorized) {
 			c.writeServiceError(w, err)
 			return
@@ -265,36 +248,8 @@ func (c *Controller) signUp(w http.ResponseWriter, r *http.Request) {
 	transport.WriteMessagef(w, http.StatusCreated, "Account signed up successfully")
 }
 
-func (c *Controller) preSession(w http.ResponseWriter, r *http.Request) {
-	// Process the request
-	sessionToken, CSRFToken, err := c.service.CreatePreSession(r.Context())
-	if err != nil {
-		c.writeServiceError(w, err)
-		return
-	}
-
-	// Respond to the client
-	http.SetCookie(w, c.newActiveSessionCookie(sessionToken))
-
-	transport.WriteJSON(w, http.StatusOK, csrfTokenResponse{
-		CSRFToken: CSRFToken,
-	})
-}
-
 func (c *Controller) signIn(w http.ResponseWriter, r *http.Request) {
 	// Input validation
-	preSessionToken, err := r.Cookie(c.sessionCookieName)
-	if err != nil {
-		transport.WriteMessagef(w, http.StatusUnauthorized, "Unauthorized")
-		return
-	}
-
-	preSessionCSRFToken := r.Header.Get(c.csrfTokenHeaderName)
-	if preSessionCSRFToken == "" {
-		transport.WriteMessagef(w, http.StatusUnauthorized, "CSRF token is required")
-		return
-	}
-
 	type jsonBody struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -312,12 +267,7 @@ func (c *Controller) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Process the request
-	sessionToken, CSRFToken, err := c.service.SignIn(r.Context(), SignInParams{
-		PreSessionToken:     preSessionToken.Value,
-		PreSessionCSRFToken: preSessionCSRFToken,
-		Username:            req.Username,
-		Password:            req.Password,
-	})
+	sessionToken, err := c.service.SignIn(r.Context(), SignInParams(req))
 	if err != nil {
 		c.writeServiceError(w, err)
 		return
@@ -326,9 +276,7 @@ func (c *Controller) signIn(w http.ResponseWriter, r *http.Request) {
 	// Respond to the client
 	http.SetCookie(w, c.newActiveSessionCookie(sessionToken))
 
-	transport.WriteJSON(w, http.StatusOK, csrfTokenResponse{
-		CSRFToken: CSRFToken,
-	})
+	transport.WriteMessagef(w, http.StatusOK, "Account signed in successfully")
 }
 
 func (c *Controller) signOut(w http.ResponseWriter, r *http.Request) {
@@ -369,27 +317,6 @@ func (c *Controller) signOutAll(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, c.newInactiveSessionCookie())
 
 	transport.WriteMessagef(w, http.StatusOK, "Account logged out from all sessions successfully")
-}
-
-func (c *Controller) csrfToken(w http.ResponseWriter, r *http.Request) {
-	// Input validation
-	sessionToken, err := r.Cookie(c.sessionCookieName)
-	if err != nil {
-		transport.WriteMessagef(w, http.StatusUnauthorized, "Unauthorized")
-		return
-	}
-
-	// Process the request
-	CSRFToken, err := c.service.FindCSRFToken(r.Context(), sessionToken.Value)
-	if err != nil {
-		c.writeServiceError(w, err)
-		return
-	}
-
-	// Respond to the client
-	transport.WriteJSON(w, http.StatusOK, csrfTokenResponse{
-		CSRFToken: CSRFToken,
-	})
 }
 
 func (c *Controller) findCurrentAccount(w http.ResponseWriter, r *http.Request) {
