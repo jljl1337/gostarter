@@ -235,8 +235,8 @@ func NewServer(envFile string) (*server.Server, error) {
 		restful.WithRootLivezRoute(),
 		restful.WithRootReadyzRoute(readinessCheckers...),
 		restful.WithAPIJSONRoute("/meta", http.StatusOK, map[string]string{
-			"version":    env.Version,
-			"commit_sha": env.CommitSHA,
+			"version":   env.Version,
+			"commitSHA": env.CommitSHA,
 		}),
 		restful.WithAPIRouter(
 			routers...,

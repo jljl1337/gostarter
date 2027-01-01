@@ -81,7 +81,7 @@ async function loadMeta() {
     try {
         state.meta = await apiFetch("/meta");
     } catch {
-        state.meta = { version: "Unavailable", commit_sha: "" };
+        state.meta = { version: "Unavailable", commitSHA: "" };
     }
 }
 
@@ -258,7 +258,7 @@ function render() {
         root.append(authPage({
             mode: state.route === "/sign-up" ? "sign-up" : "sign-in",
             flash: state.flash,
-            metaText: state.meta ? `${state.meta.version}${state.meta.commit_sha ? ` · ${state.meta.commit_sha}` : ""}` : "Loading...",
+            metaText: state.meta ? `${state.meta.version}${state.meta.commitSHA ? ` · ${state.meta.commitSHA}` : ""}` : "Loading...",
             onNavigateAuth: async (path) => {
                 clearFlash();
                 navigate(path);
@@ -378,7 +378,7 @@ function render() {
     root.append(shell({
         route,
         showUsers: isPrivileged(state.account),
-        metaText: state.meta ? `${state.meta.version}${state.meta.commit_sha ? ` · ${state.meta.commit_sha}` : ""}` : "Loading...",
+        metaText: state.meta ? `${state.meta.version}${state.meta.commitSHA ? ` · ${state.meta.commitSHA}` : ""}` : "Loading...",
         onNavigate: async (path) => {
             navigate(path);
             await ensureRoute();
