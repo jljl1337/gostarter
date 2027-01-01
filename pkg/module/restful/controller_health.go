@@ -29,11 +29,21 @@ type readinessResult struct {
 	err   error
 }
 
-// WithHealthCheckRoutes registers the root-level liveness and readiness probes.
-// /livez always reports the HTTP server as alive. /readyz runs all given
-// readiness checkers and reports 503 when the server is not serving or any
-// check fails.
-func WithHealthCheckRoutes(checkers ...ReadinessChecker) ControllerOption {
+// WithRootLivezRoute registers the root-level liveness probe. /livez always
+// reports the HTTP server as alive.
+func WithRootLivezRoute() ControllerOption {
+	return func(s *Controller) error {
+		return WithRootRoute(transport.Route{
+			Pattern: "GET /livez",
+			Handler: http.HandlerFunc(s.livez),
+		})(s)
+	}
+}
+
+// WithRootReadyzRoute registers the root-level readiness probe. /readyz runs
+// all given readiness checkers and reports 503 when the server is not serving
+// or any check fails.
+func WithRootReadyzRoute(checkers ...ReadinessChecker) ControllerOption {
 	return func(s *Controller) error {
 		if len(checkers) == 0 {
 			log.Warnf("Given readiness checkers is empty, /readyz will only check the HTTP server state.")
@@ -52,9 +62,10 @@ func WithHealthCheckRoutes(checkers ...ReadinessChecker) ControllerOption {
 		}
 
 		s.readinessCheckers = checkers
-		s.rootMux.HandleFunc("GET /livez", s.livez)
-		s.rootMux.HandleFunc("GET /readyz", s.readyz)
-		return nil
+		return WithRootRoute(transport.Route{
+			Pattern: "GET /readyz",
+			Handler: http.HandlerFunc(s.readyz),
+		})(s)
 	}
 }
 

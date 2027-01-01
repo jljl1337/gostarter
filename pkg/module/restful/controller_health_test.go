@@ -43,7 +43,8 @@ func doRequest(controller *Controller, method, target string) *httptest.Response
 
 func TestLivezReturnsOK(t *testing.T) {
 	controller := newTestController(t,
-		WithHealthCheckRoutes(fakeChecker{
+		WithRootLivezRoute(),
+		WithRootReadyzRoute(fakeChecker{
 			name: "database",
 			ready: func(ctx context.Context) error {
 				return errors.New("database is down")
@@ -66,7 +67,7 @@ func TestLivezReturnsOK(t *testing.T) {
 }
 
 func TestReadyzReturnsServiceUnavailableBeforeStart(t *testing.T) {
-	controller := newTestController(t, WithHealthCheckRoutes())
+	controller := newTestController(t, WithRootReadyzRoute())
 
 	recorder := doRequest(controller, http.MethodGet, "/readyz")
 	if recorder.Code != http.StatusServiceUnavailable {
@@ -76,7 +77,7 @@ func TestReadyzReturnsServiceUnavailableBeforeStart(t *testing.T) {
 
 func TestReadyzReturnsOKWhenAllChecksPass(t *testing.T) {
 	controller := newTestController(t,
-		WithHealthCheckRoutes(
+		WithRootReadyzRoute(
 			fakeChecker{name: "database"},
 			fakeChecker{name: "queue"},
 		),
@@ -102,7 +103,7 @@ func TestReadyzReturnsOKWhenAllChecksPass(t *testing.T) {
 
 func TestReadyzReturnsServiceUnavailableWhenCheckFails(t *testing.T) {
 	controller := newTestController(t,
-		WithHealthCheckRoutes(
+		WithRootReadyzRoute(
 			fakeChecker{
 				name: "database",
 				ready: func(ctx context.Context) error {
@@ -139,7 +140,7 @@ func TestReadyzTimesOutHungCheck(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 
 	controller := newTestController(t,
-		WithHealthCheckRoutes(fakeChecker{
+		WithRootReadyzRoute(fakeChecker{
 			name: "slow",
 			ready: func(ctx context.Context) error {
 				<-release
@@ -164,7 +165,7 @@ func TestReadyzTimesOutHungCheck(t *testing.T) {
 }
 
 func TestHealthRoutesAreNotUnderAPIPath(t *testing.T) {
-	controller := newTestController(t, WithHealthCheckRoutes())
+	controller := newTestController(t, WithRootLivezRoute(), WithRootReadyzRoute())
 
 	if recorder := doRequest(controller, http.MethodGet, "/api/livez"); recorder.Code != http.StatusNotFound {
 		t.Fatalf("GET /api/livez status = %d, want %d", recorder.Code, http.StatusNotFound)
@@ -175,11 +176,11 @@ func TestHealthRoutesAreNotUnderAPIPath(t *testing.T) {
 }
 
 func TestHealthRouteOptionsRejectInvalidCheckers(t *testing.T) {
-	if _, err := NewController(WithHealthCheckRoutes(nil)); err == nil {
+	if _, err := NewController(WithRootReadyzRoute(nil)); err == nil {
 		t.Fatal("NewController() with nil checker error = nil, want error")
 	}
 
-	if _, err := NewController(WithHealthCheckRoutes(
+	if _, err := NewController(WithRootReadyzRoute(
 		fakeChecker{name: "database"},
 		fakeChecker{name: "database"},
 	)); err == nil {
@@ -194,7 +195,7 @@ func TestHealthRouteOptionsRejectInvalidCheckers(t *testing.T) {
 func TestReadyzTracksControllerLifecycle(t *testing.T) {
 	controller := newTestController(t,
 		WithPort(0),
-		WithHealthCheckRoutes(fakeChecker{name: "database"}),
+		WithRootReadyzRoute(fakeChecker{name: "database"}),
 	)
 
 	if err := controller.Start(context.Background()); err != nil {

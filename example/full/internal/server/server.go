@@ -232,7 +232,8 @@ func NewServer(envFile string) (*server.Server, error) {
 	restfulController, err := restful.NewController(
 		restful.WithPort(env.Variables.Port),
 		restful.WithRootSite(siteFS),
-		restful.WithHealthCheckRoutes(readinessCheckers...),
+		restful.WithRootLivezRoute(),
+		restful.WithRootReadyzRoute(readinessCheckers...),
 		restful.WithAPIJSONRoute("/meta", http.StatusOK, map[string]string{
 			"version":    env.Version,
 			"commit_sha": env.CommitSHA,
